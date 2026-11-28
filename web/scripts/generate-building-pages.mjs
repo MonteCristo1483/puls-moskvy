@@ -273,7 +273,7 @@ function pageHtml(props, facts, percentileLine) {
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="${esc(canonical)}">
 <link rel="icon" href="${BASE}/icon.svg">
-<meta name="theme-color" content="#6a9d76">
+<meta name="theme-color" content="#1fbd68">
 <meta property="og:locale" content="ru_RU">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Пульс Москвы">
@@ -294,7 +294,7 @@ function pageHtml(props, facts, percentileLine) {
 body{margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:linear-gradient(180deg,#f7f2e8 0%,#e9eff5 55%,#d9e6f0 100%);color:var(--ink)}
 .wrap{max-width:640px;margin:0 auto;padding:20px 16px 44px}
 .brand{display:flex;align-items:center;gap:10px;margin:0 0 16px 4px;font-weight:700;color:#4b5563}
-.logo{width:26px;height:26px;border:6px solid #6a9d76;border-radius:50%;display:inline-block}
+.logo{width:26px;height:26px;display:inline-block;flex:0 0 auto}
 .card{background:rgba(255,255,255,.95);border-radius:24px;padding:22px;box-shadow:0 12px 34px rgba(31,41,55,.10)}
 h1{font-size:24px;line-height:1.2;margin:0 0 4px}
 .year{color:var(--muted);font-size:14px;margin-bottom:18px}
@@ -328,7 +328,7 @@ h1{font-size:24px;line-height:1.2;margin:0 0 4px}
 </head>
 <body>
 <div class="wrap">
-  <div class="brand"><span class="logo"></span><span>Пульс Москвы</span></div>
+  <div class="brand"><svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#ffffff"/><path d="M96 268h72l34-96 46 208 40-152 30 40h98" fill="none" stroke="#1fbd68" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Пульс Москвы</span></div>
   <main class="card">
     <h1>${esc(address)}</h1>
     ${props.year != null ? `<div class="year">Год постройки — ${esc(props.year)}</div>` : ""}

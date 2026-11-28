@@ -13,6 +13,7 @@ import LayersPanel, { DEFAULT_VISIBILITY } from "./layers-panel";
 import type { Visibility } from "./layers-panel";
 import SearchBox from "./search-box";
 import ServiceIcon from "./service-icon";
+import { BRAND_PULSE_PATH } from "./icons";
 import type { SearchItem } from "./search-box";
 import { overrideSkyPhase, readThemeOverride, skyState, themeForTime } from "./daylight";
 import type { SkyPhase } from "./daylight";
@@ -398,8 +399,19 @@ export default function Map() {
           }`}
           aria-hidden
         >
-          <svg width="72" height="72" viewBox="0 0 512 512">
-            <circle cx="256" cy="256" r="130" fill="none" stroke="currentColor" strokeWidth="64" />
+          {/* D5: знак «Пульс» — линия ЭКГ в скруглённом квадрате (вариант A).
+              Фон заставки — токен bg-splash (#dfe8f1, в тёмной теме из токена);
+              знак 96 px: белая плашка + акцент бренда. */}
+          <svg width="96" height="96" viewBox="0 0 512 512" aria-hidden>
+            <rect width="512" height="512" rx="112" fill="#ffffff" />
+            <path
+              d={BRAND_PULSE_PATH}
+              fill="none"
+              strokeWidth="44"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="stroke-brand"
+            />
           </svg>
           <div className="text-lg font-semibold tracking-wide">
             Пульс Москвы

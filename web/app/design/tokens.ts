@@ -6,8 +6,8 @@
 // `<meta name="theme-color">` требует литеральный цвет, CSS-переменную туда
 // подставить нельзя.
 
-/** Цвет заставки/бренда. Дублирует `--c-splash` из tokens.css. */
-export const THEME_COLOR = "#6a9d76";
+/** Акцент бренда «Пульс» — знак, theme-color и PWA-иконки. */
+export const THEME_COLOR = "#1fbd68";
 
 export const color = {
   bgTop: "var(--bg-top)",
@@ -51,6 +51,7 @@ export const color = {
   overlayInk: "var(--c-overlay-ink)",
   splash: "var(--c-splash)",
   splashInk: "var(--c-splash-ink)",
+  brand: "var(--c-brand)",
 } as const;
 
 export const radius = {
