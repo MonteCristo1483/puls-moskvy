@@ -40,6 +40,10 @@ export const MAP_THEMES = {
     routeCore: "#eafff5",
     poiGreen: "#16a36e",
     poiMetro: "#e11d48",
+    // D2: цвета капли/глифа POI отдельно от poiGreen: poiGreen красит ещё и
+    // подписи парков, а пину нужны ≥4,5:1 к белому кругу и ≥3:1 к подложке.
+    poiPinGreen: "#0e7a56",
+    poiPinMetro: "#c81e46",
     iso: "#3b82f6",
     pill: "bg-white/90 text-slate-700",
     redPill: "bg-white/95 text-red-700",
@@ -101,6 +105,9 @@ export const MAP_THEMES = {
     routeCore: "#f2fffb",
     poiGreen: "#7fb98a",
     poiMetro: "#ef8fa4",
+    // D2: средние тона — светлее подложки, но ≥4,5:1 к белому кругу.
+    poiPinGreen: "#12805c",
+    poiPinMetro: "#c73f5b",
     iso: "#38bdf8",
     pill: "bg-slate-800/90 text-slate-200",
     redPill: "bg-slate-800/95 text-red-300",

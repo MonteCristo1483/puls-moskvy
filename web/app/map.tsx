@@ -12,6 +12,7 @@ import LayerHost from "./layers/host";
 import LayersPanel, { DEFAULT_VISIBILITY } from "./layers-panel";
 import type { Visibility } from "./layers-panel";
 import SearchBox from "./search-box";
+import ServiceIcon from "./service-icon";
 import type { SearchItem } from "./search-box";
 import { overrideSkyPhase, readThemeOverride, skyState, themeForTime } from "./daylight";
 import type { SkyPhase } from "./daylight";
@@ -343,9 +344,7 @@ export default function Map() {
               aria-label="Закрыть"
               className="rounded-pill p-0.5 text-warn-quiet hover:bg-warn-quiet-hover"
             >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-                <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
+              <ServiceIcon name="close" size={14} stroke={1.8} />
             </button>
           </div>
         </div>

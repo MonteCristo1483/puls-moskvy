@@ -6,6 +6,7 @@ import { SCORE_COLORS } from "./map/palette";
 import { NEARBY_RADIUS_M, filterWithinRadius } from "./nearby";
 import { NEARBY_LABELS } from "./nearby";
 import type { NearbyRow } from "./nearby";
+import ServiceIcon from "./service-icon";
 
 export type BonusEntry = {
   distance_m: number;
@@ -561,14 +562,7 @@ export default function BuildingSheet({
                     aria-label="Закрыть"
                     className="absolute -right-1 -top-1 rounded-full bg-slate-100 p-1.5 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                   >
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-                      <path
-                        d="M1 1l12 12M13 1L1 13"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                    <ServiceIcon name="close" size={14} stroke={1.8} />
                   </button>
                 </div>
               </div>
@@ -704,22 +698,12 @@ export default function BuildingSheet({
                 <details className="group mt-3 rounded-2xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
                   <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-slate-700 dark:text-slate-200 [&::-webkit-details-marker]:hidden">
                     <span>Почему такой балл</span>
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 14 14"
-                      fill="none"
-                      aria-hidden
+                    <ServiceIcon
+                      name="chevron"
+                      size={14}
+                      stroke={1.6}
                       className="shrink-0 text-slate-400 transition-transform group-open:rotate-180"
-                    >
-                      <path
-                        d="M3.5 5.25 7 8.75l3.5-3.5"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
+                    />
                   </summary>
                   <div className="mt-3 space-y-3">
                     <div className="text-11 leading-tight text-slate-400 dark:text-slate-500">
@@ -759,34 +743,15 @@ export default function BuildingSheet({
                 <details className="group mt-3 rounded-2xl bg-red-50 px-4 py-3 dark:bg-red-950/50">
                   <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-bold text-red-700 dark:text-red-300 [&::-webkit-details-marker]:hidden">
                     <span className="flex items-center gap-2">
-                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-                        <path
-                          d="M8 1.5 15 14H1L8 1.5Z"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinejoin="round"
-                        />
-                        <path d="M8 6.5v3.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                        <circle cx="8" cy="11.6" r="0.9" fill="currentColor" />
-                      </svg>
+                      <ServiceIcon name="warn" size={16} stroke={1.4} />
                       Главные минусы
                     </span>
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 14 14"
-                      fill="none"
-                      aria-hidden
+                    <ServiceIcon
+                      name="chevron"
+                      size={14}
+                      stroke={1.6}
                       className="shrink-0 text-red-500/80 transition-transform group-open:rotate-180 dark:text-red-300/80"
-                    >
-                      <path
-                        d="M3.5 5.25 7 8.75l3.5-3.5"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
+                    />
                   </summary>
                   <ul className="mt-2 space-y-1">
                     {redFlags.map(([kind, entry]) => (
@@ -830,22 +795,12 @@ export default function BuildingSheet({
               <details className="group mt-3 rounded-2xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
                 <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-bold text-slate-700 dark:text-slate-200 [&::-webkit-details-marker]:hidden">
                   <span>Что проверить лично</span>
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 14 14"
-                    fill="none"
-                    aria-hidden
+                  <ServiceIcon
+                    name="chevron"
+                    size={14}
+                    stroke={1.6}
                     className="shrink-0 text-slate-400 transition-transform group-open:rotate-180"
-                  >
-                    <path
-                      d="M3.5 5.25 7 8.75l3.5-3.5"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  />
                 </summary>
                 <ul className="mt-2 list-disc space-y-1 pl-4 text-sm text-slate-600 dark:text-slate-300">
                   {checks.slice(0, 3).map((check) => (

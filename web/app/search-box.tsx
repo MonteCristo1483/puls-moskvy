@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import ServiceIcon from "./service-icon";
 
 export type SearchItem = {
   id: number;
@@ -59,17 +60,12 @@ export default function SearchBox({
     <div className="absolute left-3 right-14 top-3 z-30 md:left-4 md:right-auto md:w-[clamp(260px,45vw,420px)] md:translate-x-0 xl:left-1/2 xl:w-[420px] xl:-translate-x-1/2">
       <div className="relative">
         <div className="flex items-center gap-2 rounded-2xl bg-white/95 px-3 py-2.5 shadow-lg backdrop-blur dark:bg-slate-900/95">
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
+          <ServiceIcon
+            name="search"
+            size={16}
+            stroke={2}
             className="shrink-0 text-slate-400"
-            aria-hidden
-          >
-            <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" strokeWidth="2" />
-            <path d="m15.5 15.5 4.5 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
+          />
           <input
             value={query}
             onChange={(e) => {
@@ -106,9 +102,7 @@ export default function SearchBox({
               aria-label="Очистить поиск"
               className="shrink-0 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-                <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
+              <ServiceIcon name="close" size={14} stroke={1.8} />
             </button>
           )}
         </div>
