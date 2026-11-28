@@ -1,4 +1,4 @@
-:HL["/puls-moskvy/_next/static/chunks/02cav8ptanksw.css","style"]
+:HL["/puls-moskvy/_next/static/chunks/17gmeu_uuc2e6.css","style"]
 :HL["/puls-moskvy/_next/static/chunks/2ddmrojwgxvfe.css","style"]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"d5HYy9AzmYNR6QD4lepjn","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"VfEf0xVyZ4im2NRf5GP2z","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
