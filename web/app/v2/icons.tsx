@@ -1,0 +1,67 @@
+// Иконки языка v2 — те же пути, что у v1: берём из app/icons.ts и не копируем.
+// Отличие только в подаче: v1 рисует тонкий штрих, v2 — плоский силуэт
+// (fill + толстый штрих с квадратными стыками) в квадратной плашке 44×44.
+import { ICON_PATHS } from "../icons";
+
+/** Восемь категорий плиты: школа, сад, парк, магазин, метро, стройки, красные зоны, маршруты. */
+export type V2IconKey =
+  | "school"
+  | "kindergarten"
+  | "park"
+  | "shop"
+  | "subway_entrance"
+  | "works"
+  | "redzones"
+  | "routes";
+
+/** Поле плашки: кислотное, чёрное, красное, бумажное (+ стальное для данных). */
+export type V2Field = "acid" | "ink" | "danger" | "paper" | "steel";
+
+export function V2Glyph({
+  name,
+  size = 30,
+}: {
+  name: V2IconKey;
+  size?: number;
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+      style={{ display: "block" }}
+    >
+      {/* Пути v1 нарисованы штрихом: заливка делает силуэт, а тонкий штрих
+          1,4 закрывает стыки и щели, не заливая мелкие детали. */}
+      <path
+        d={ICON_PATHS[name]}
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth={1.4}
+        strokeLinecap="square"
+        strokeLinejoin="miter"
+      />
+    </svg>
+  );
+}
+
+export function V2IconPlate({
+  name,
+  field,
+  label,
+}: {
+  name: V2IconKey;
+  field: V2Field;
+  label: string;
+}) {
+  return (
+    <figure className={`v2-ico v2-ico--${field}`} data-v2-icon={name}>
+      <span className="v2-ico__plate">
+        <V2Glyph name={name} />
+      </span>
+      <figcaption className="v2-ico__cap">{label}</figcaption>
+    </figure>
+  );
+}
