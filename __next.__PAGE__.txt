@@ -4,7 +4,7 @@
 5:I[39756,["$2"],"default"]
 6:I[37457,["$2"],"default"]
 a:"/puls-moskvy/_next/static/chunks/2kkbbac9_mbbv.js"
-b:"/puls-moskvy/_next/static/chunks/37_e756okg9_k.js"
+b:"/puls-moskvy/_next/static/chunks/3qpsbdj-jf4ge.js"
 c:"MapErrorBoundary"
 d:I[17383,["$2","$a","$b"],"$c"]
 e:I[52377,["$2","$a","$b"],"default"]
@@ -14,8 +14,7 @@ f:I[97367,["$2"],"OutletBoundary"]
 14:I[97367,["$2"],"$13"]
 15:"MetadataBoundary"
 16:I[97367,["$2"],"$15"]
-17:I[27201,["$2"],"IconMark"]
-:HL["/puls-moskvy/_next/static/chunks/1_xad6rjqoow5.css","style"]
+:HL["/puls-moskvy/_next/static/chunks/1ebpf51_iym49.css","style"]
 :HL["/puls-moskvy/_next/static/chunks/2ddmrojwgxvfe.css","style"]
 4:T44a,(function(){try{
 var q=new URLSearchParams(location.search),o=q.get("theme");
@@ -31,13 +30,29 @@ var ha=(((ms%864e5)/6e4+eot+4*37.6173)/4-180)*R,lat=55.7558*R;
 var alt=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(ha));
 document.documentElement.dataset.theme=alt<=0?"dark":"light";
 }catch(e){}})();8:X
-9:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","$Ld",null,{"children":["$","$Le",null,{}]}],[["$","link","0",{"rel":"stylesheet","href":"/puls-moskvy/_next/static/chunks/2ddmrojwgxvfe.css","precedence":"next"}],["$","script","script-0",{"src":"/puls-moskvy/_next/static/chunks/2kkbbac9_mbbv.js","async":true}],["$","script","script-1",{"src":"/puls-moskvy/_next/static/chunks/37_e756okg9_k.js","async":true}]],["$","$Lf",null,{"children":["$","$10",null,{"name":"Next.MetadataOutlet","children":"$@11"}]}]]}],"p":"$@12","v":null,"s":"$8"}}]]
-0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/puls-moskvy/_next/static/chunks/1_xad6rjqoow5.css","precedence":"next"}],["$","script","script-0",{"src":"/puls-moskvy/_next/static/chunks/1e8blic1djf2d.js","async":true}]],["$","html",null,{"lang":"ru","suppressHydrationWarning":true,"children":["$","body",null,{"className":"h-full","children":[["$","$L3",null,{"id":"theme-init","strategy":"beforeInteractive","dangerouslySetInnerHTML":{"__html":"$4"}}],["$","$L3",null,{"id":"sw-register","strategy":"afterInteractive","dangerouslySetInnerHTML":{"__html":"if (\"serviceWorker\" in navigator && ![\"localhost\",\"127.0.0.1\"].includes(location.hostname)) { navigator.serviceWorker.register(\"/puls-moskvy/sw.js\"); }"}}],["$","$L5",null,{"parallelRouterKey":"children","template":["$","$L6",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]]}]}]]}],"p":"$@7","v":null,"s":"$8"},"c":"$Q9"},"h":{"r":["$","$1","h",{"children":[null,["$","$L14",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#6a9d76"}]]}],["$","$L16",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$10",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Пульс Москвы — что сейчас в городе"}],["$","meta","1",{"name":"description","content":"Пульс Москвы — что сейчас в городе: погода и ветер, школы, транспорт, парки и жизнь районов по открытым данным."}],["$","link","2",{"rel":"manifest","href":"/puls-moskvy/manifest.json"}],["$","meta","3",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","4",{"name":"apple-mobile-web-app-status-bar-style","content":"default"}],["$","link","5",{"rel":"icon","href":"/puls-moskvy/icon.svg"}],["$","$L17","6",{}]]}]}],null]}],null]}],"p":"$@18","v":null,"s":"$8"}},"a":"$@19","u":"$@1a","b":"fHgj9SSAxgF4qaMgy0XCz"}
+9:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","$Ld",null,{"children":["$","$Le",null,{}]}],[["$","link","0",{"rel":"stylesheet","href":"/puls-moskvy/_next/static/chunks/2ddmrojwgxvfe.css","precedence":"next"}],["$","script","script-0",{"src":"/puls-moskvy/_next/static/chunks/2kkbbac9_mbbv.js","async":true}],["$","script","script-1",{"src":"/puls-moskvy/_next/static/chunks/3qpsbdj-jf4ge.js","async":true}]],["$","$Lf",null,{"children":["$","$10",null,{"name":"Next.MetadataOutlet","children":"$@11"}]}]]}],"p":"$@12","v":null,"s":"$8"}}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/puls-moskvy/_next/static/chunks/1ebpf51_iym49.css","precedence":"next"}],["$","script","script-0",{"src":"/puls-moskvy/_next/static/chunks/1e8blic1djf2d.js","async":true}]],["$","html",null,{"lang":"ru","suppressHydrationWarning":true,"children":["$","body",null,{"className":"h-full","children":[["$","$L3",null,{"id":"theme-init","strategy":"beforeInteractive","dangerouslySetInnerHTML":{"__html":"$4"}}],["$","$L3",null,{"id":"sw-register","strategy":"afterInteractive","dangerouslySetInnerHTML":{"__html":"if (\"serviceWorker\" in navigator && ![\"localhost\",\"127.0.0.1\"].includes(location.hostname)) { navigator.serviceWorker.register(\"/puls-moskvy/sw.js\"); }"}}],["$","$L5",null,{"parallelRouterKey":"children","template":["$","$L6",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]]}]}]]}],"p":"$@7","v":null,"s":"$8"},"c":"$Q9"},"h":{"r":["$","$1","h",{"children":[null,["$","$L14",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#1fbd68"}]]}],["$","$L16",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$10",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Пульс Москвы — что сейчас в городе"}],["$","meta","1",{"name":"description","content":"Пульс Москвы — что сейчас в городе: погода и ветер, школы, транспорт, парки и жизнь районов по открытым данным."}],["$","link","2",{"rel":"manifest","href":"/puls-moskvy/manifest.json"}],["$","meta","3",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","4",{"name":"apple-mobile-web-app-status-bar-style","content":"default"}],["$","meta","5",{"property":"og:title","content":"Пульс Москвы — что сейчас в городе"}],["$","meta","6",{"property":"og:description","content":"Пульс Москвы — что сейчас в городе: погода и ветер, школы, транспорт, парки и жизнь районов по открытым данным."}],"$L17","$L18","$L19","$L1a","$L1b","$L1c","$L1d","$L1e","$L1f","$L20","$L21","$L22","$L23","$L24","$L25"]}]}],null]}],null]}],"p":"$@26","v":null,"s":"$8"}},"a":"$@27","u":"$@28","b":"CJ7HRXTzAhIj0p0EM6uo7"}
+29:I[27201,["$2"],"IconMark"]
 11:null
+17:["$","meta","7",{"property":"og:image","content":"https://montecristo1483.github.io/puls-moskvy/og.jpg"}]
+18:["$","meta","8",{"property":"og:image:width","content":"1200"}]
+19:["$","meta","9",{"property":"og:image:height","content":"630"}]
+1a:["$","meta","10",{"property":"og:image:alt","content":"Пульс Москвы — что сейчас в городе, по открытым данным"}]
+1b:["$","meta","11",{"property":"og:type","content":"website"}]
+1c:["$","meta","12",{"name":"twitter:card","content":"summary_large_image"}]
+1d:["$","meta","13",{"name":"twitter:title","content":"Пульс Москвы — что сейчас в городе"}]
+1e:["$","meta","14",{"name":"twitter:description","content":"Пульс Москвы — что сейчас в городе: погода и ветер, школы, транспорт, парки и жизнь районов по открытым данным."}]
+1f:["$","meta","15",{"name":"twitter:image","content":"https://montecristo1483.github.io/puls-moskvy/og.jpg"}]
+20:["$","meta","16",{"name":"twitter:image:alt","content":"Пульс Москвы — что сейчас в городе, по открытым данным"}]
+21:["$","meta","17",{"name":"twitter:image:width","content":"1200"}]
+22:["$","meta","18",{"name":"twitter:image:height","content":"630"}]
+23:["$","link","19",{"rel":"icon","href":"/puls-moskvy/icon.svg"}]
+24:["$","link","20",{"rel":"apple-touch-icon","href":"/puls-moskvy/apple-touch-icon.png"}]
+25:["$","$L29","21",{}]
 8:300
-1a:true
+28:true
 8:C
-19:0
+27:0
 7:"$undefined"
-18:"$undefined"
+26:"$undefined"
 12:"$undefined"
