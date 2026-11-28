@@ -30,14 +30,19 @@ export const POI_GLYPH_LINE_WIDTH = POI_GLYPH_STROKE_PX / POI_GLYPH_SCALE;
 /**
  * Рисует глиф в координатах 24×24, отцентрованный в белом круге пина.
  * Вызывается после ctx.scale(POI_PIXEL_RATIO) — как и остальная капля.
+ *
+ * P3.3: `center` — точка центра глифа. По умолчанию белый круг капли (v1);
+ * прямоугольная плашка v2 центрирует глиф в геометрическом центре квадрата.
+ * Масштаб и путь не меняются — «глиф как есть».
  */
 export function drawPoiGlyph(
   ctx: CanvasRenderingContext2D,
   icon: IconKey,
   color: string,
+  center: { x: number; y: number } = POI_CIRCLE,
 ): void {
   ctx.save();
-  ctx.translate(POI_CIRCLE.x, POI_CIRCLE.y);
+  ctx.translate(center.x, center.y);
   ctx.scale(POI_GLYPH_SCALE, POI_GLYPH_SCALE);
   ctx.translate(-12, -12);
   ctx.strokeStyle = color;

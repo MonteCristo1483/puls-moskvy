@@ -10,6 +10,21 @@ import type { Palette } from "./palette";
 export type PoiProps = { type: string; subtype: string | null; name: string | null };
 export type RedzoneProps = { kind: string; class: string | null };
 
+/**
+ * P3.3: плашка POI v2 — прямоугольник из бумаги с чернильной рамкой.
+ * Не задана (v1) — прежняя «капля» 24×24 с белым кругом и скруглённая пилюля.
+ */
+export type PoiPlateStyle = {
+  /** Бумага плашки (v2: #F5F5F2). */
+  paper: string;
+  /** Рамка плашки (v2: чернила). */
+  border: string;
+  /** Толщина рамки, CSS px. */
+  borderPx: number;
+  /** Радиус, CSS px: 0 — прямоугольник. */
+  radius: number;
+};
+
 // Порядок важен для стабильного типа percentiles в карточке.
 const PENALTY_KINDS = ["road", "railway", "construction", "industrial"] as const;
 
@@ -126,10 +141,13 @@ export const poiLabelImageName = (theme: Theme, text: string) => `poi-label-${th
 // Капля 24×24 CSS px: тот же путь, что был в SVG-маркере (паритет внешнего вида).
 // P3.2: палитра может быть подменена движком (v2) — тогда цвет капли берётся
 // из неё, а не из MAP_THEMES темы.
+// P3.3: `plate` (v2) заменяет каплю прямоугольной бумажной плашкой с рамкой;
+// глиф категории остаётся тем же (тот же путь, масштаб и цвет).
 export function makePoiIconImage(
   type: string,
   theme: Theme,
   palette?: Palette,
+  plate?: PoiPlateStyle,
 ): ImageData {
   const p = palette ?? MAP_THEMES[theme];
   const color = poiColor(type, p);
@@ -140,6 +158,28 @@ export function makePoiIconImage(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas 2d недоступен");
   ctx.scale(POI_PIXEL_RATIO, POI_PIXEL_RATIO);
+  if (plate) {
+    // Плашка на весь канвас: рамка вписана внутрь, поэтому углы непрозрачны
+    // (радиус 0 — прямоугольник), а глиф стоит в геометрическом центре.
+    const size = 24;
+    ctx.beginPath();
+    ctx.roundRect(
+      plate.borderPx / 2,
+      plate.borderPx / 2,
+      size - plate.borderPx,
+      size - plate.borderPx,
+      plate.radius,
+    );
+    ctx.fillStyle = plate.paper;
+    ctx.fill();
+    if (plate.borderPx > 0) {
+      ctx.strokeStyle = plate.border;
+      ctx.lineWidth = plate.borderPx;
+      ctx.stroke();
+    }
+    drawPoiGlyph(ctx, icon, color, { x: size / 2, y: size / 2 });
+    return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  }
   const pin = new Path2D(PIN_PATH);
   ctx.fillStyle = color;
   ctx.fill(pin);
@@ -158,10 +198,12 @@ export function makePoiIconImage(
 // Пилюля подписи («Школа · 7 мин»). Рисунок вместо text-field: в стиле нет
 // глиф-сервера (PBF-шрифты не грузим), а имена POI слишком длинные для
 // постоянных подписей на z15–16.6 — паритет с прежней DOM-пилюлей важнее.
+// P3.3: с `plate` (v2) подпись — прямоугольник из бумаги с рамкой, радиус 0.
 export function makePoiLabelImage(
   theme: Theme,
   text: string,
   palette?: Palette,
+  plate?: PoiPlateStyle,
 ): ImageData {
   const dark = theme === "dark";
   // P3.2 (палитра передана): плашка v2 — бумажный фон палитры с чёрным текстом,
@@ -183,10 +225,18 @@ export function makePoiLabelImage(
   ctx.scale(POI_PIXEL_RATIO, POI_PIXEL_RATIO);
   if (palette) {
     // Плоская бумага: ни тени, ни полупрозрачности — лист и чернила.
-    ctx.fillStyle = palette.labelHalo;
+    // P3.3: рамка плашки (v2) и радиус 0 — прямоугольник, а не пилюля.
+    const frame = plate?.borderPx ?? 0;
+    const radius = plate ? plate.radius : height / 2;
+    ctx.fillStyle = plate?.paper ?? palette.labelHalo;
     ctx.beginPath();
-    ctx.roundRect(0, 0, width, height, height / 2);
+    ctx.roundRect(frame / 2, frame / 2, width - frame, height - frame, radius);
     ctx.fill();
+    if (plate && frame > 0) {
+      ctx.strokeStyle = plate.border;
+      ctx.lineWidth = frame;
+      ctx.stroke();
+    }
     ctx.fillStyle = palette.label;
   } else {
     ctx.shadowColor = "rgba(15, 23, 42, 0.18)";

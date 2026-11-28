@@ -16,10 +16,11 @@ import type { FacadeLod, FacadeSelectedStep, FacadeStep, FacadeVariant } from ".
 import { curvedLine, firstCoordinateKey, parseBuildingBreakdown } from "./formatting";
 import { facadeCameraBearing, footprintAreaM2, geometrySignature, lonLatToTileXY, unionFootprintGeometries } from "./geometry";
 import type { GCollection, GFeature } from "./geometry";
+import { contourLayerSpec, inkLayerSpec } from "./ink";
 import { DEFAULT_COLOR_STOPS, MAP_LIGHT, MAP_THEMES } from "./palette";
 import type { ColorStops, Palette } from "./palette";
 import { BONUS_KEYS, BONUS_TO_LAYER, OVERLAYS_SOURCE, PENALTY_LABELS, PENALTY_TO_KIND, POI_LABELS, POI_LABEL_LAYER, POI_LABEL_SOURCE, POI_LAYER_DEFS, POI_NEAR_DISTRICTS, POI_PIXEL_RATIO, POI_TO_BONUS, POI_TO_ICON, REDZONE_FILL_MIN_ZOOM, REDZONE_LINE_LAYERS, REDZONE_MIN_ZOOM, makePoiIconImage, makePoiLabelImage, makeRedPinEl, poiIconExpression, poiIconName, poiLabelImageName, poiLayers } from "./poi";
-import type { PoiProps, RedzoneProps } from "./poi";
+import type { PoiPlateStyle, PoiProps, RedzoneProps } from "./poi";
 import { BASEMAP_URL, BUILDINGS_URL, INDEX_URL, MANIFEST_URL, OVERLAYS_URL, ROUTES_URL, fetchGzipJson, fetchPmtilesTile, getPmtilesProtocol, pmtilesRamCache } from "./tiles";
 import type { BuildingMeta, BuildingProps, BuildingRoutes, CompactSearchIndex, DistrictEntry, DistrictManifest, FlatRoutes, IsoGeometry } from "./tiles";
 
@@ -30,6 +31,32 @@ let pmtilesProtocolReady = false;
  * темы; конфиг может подменить его (v2: белый свет без светотени).
  */
 export type MapLight = (typeof MAP_LIGHT)[Theme];
+
+/**
+ * P3.3: плоский «чернильный» язык v2 поверх движка v1.
+ *
+ * Не задан (v1) — ни одного нового слоя и ни одного изменённого значения:
+ * стиль v1 остаётся ровно прежним. v2 передаёт объект целиком, поэтому
+ * каждый пункт включается одним флагом, а не «похожестью» палитры.
+ */
+export type MapSkinV2 = {
+  /**
+   * Чернильные контуры домов (см. `map/ink.ts`): базовый контур
+   * `buildings-contour` с z12,5 и толстая линия `buildings-ink` с z16.
+   */
+  ink: boolean;
+  /** Стройки — плоская линия 1 px без blur и свечения. */
+  flatRedzones: boolean;
+  /**
+   * Маршруты и изохроны в кадре v2 не рисуются: у слоёв начальное
+   * `visibility: none`. Маршруты при этом остаются ручным чипом панели — как в
+   * v1, включение чипа возвращает слои (это поведение закреплено в
+   * `e2e/v2-app.spec.ts`); изохрон в v2 нет вовсе.
+   */
+  hideRouteOverlays: boolean;
+  /** POI — прямоугольная бумажная плашка с рамкой вместо капли v1. */
+  poiPlate: PoiPlateStyle;
+};
 
 // Всё состояние компонента карты, которое нужно движку. Поля — ровно те, что
 // захватывал useEffect в map.tsx; передаются значения на момент монтирования.
@@ -55,6 +82,11 @@ export type MapEngineContext = {
    * на 5 % (v1).
    */
   selectedRoofColor?: string;
+  /**
+   * P3.3: язык v2 (чернильные контуры, плоские стройки, скрытые маршруты,
+   * бумажные POI). Не задан — поведение v1 байт в байт.
+   */
+  skinV2?: MapSkinV2;
   setSearchItems: Dispatch<SetStateAction<SearchItem[]>>;
   setDeepLinkError: Dispatch<SetStateAction<string | null>>;
   setNotice: Dispatch<SetStateAction<string | null>>;
@@ -115,6 +147,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
     buildingGrowth = true,
     light: lightOverride,
     selectedRoofColor,
+    skinV2,
   } = ctx;
   if (!containerRef.current) return;
   const container = containerRef.current;
@@ -126,6 +159,12 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
   // (v1) обе функции возвращают ровно MAP_THEMES[theme] / MAP_LIGHT[theme].
   const paletteFor = (t: Theme): Palette => paletteOverride ?? MAP_THEMES[t];
   const lightFor = (t: Theme): MapLight => lightOverride ?? MAP_LIGHT[t];
+  // P3.3: язык v2. Всё ниже ветвится по этим трём флагам; для v1 (skin нет)
+  // ни один слой/параметр не меняется.
+  const skin = skinV2 ?? null;
+  const flatRedzones = skin?.flatRedzones === true;
+  const hideRouteOverlays = skin?.hideRouteOverlays === true;
+  const poiPlate = skin?.poiPlate;
   // Объём с полной высотой и раньше (v2) — иначе полоса роста 13→15 (v1).
   const buildingMinZoom = buildingGrowth
     ? BUILDING_MIN_ZOOM
@@ -433,7 +472,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       for (const type of Object.keys(POI_TO_ICON)) {
         const name = poiIconName(t, POI_TO_ICON[type]);
         if (map.hasImage(name)) continue;
-        map.addImage(name, makePoiIconImage(type, t, paletteFor(t)), {
+        map.addImage(name, makePoiIconImage(type, t, paletteFor(t), poiPlate), {
           pixelRatio: POI_PIXEL_RATIO,
         });
       }
@@ -442,7 +481,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       const name = poiLabelImageName(t, text);
       if (map?.hasImage(name)) return name;
       if (map?.isStyleLoaded()) {
-        map.addImage(name, makePoiLabelImage(t, text, paletteFor(t)), {
+        map.addImage(name, makePoiLabelImage(t, text, paletteFor(t), poiPlate), {
           pixelRatio: POI_PIXEL_RATIO,
         });
       }
@@ -451,6 +490,24 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
 
     // Векторный источник требует явного слоя tippecanoe; geojson — нет.
     const buildingSourceLayer = tileMode ? { "source-layer": "buildings" } : {};
+
+    // P3.3: в стиле v2 красные зоны — плоская краска без свечения, а маршруты
+    // с изохронами не рисуются. Готовим значения один раз, чтобы кадры v1
+    // получили ровно прежние литералы, а v2 — плоские числа.
+    const redzoneFlatLayout = { "line-cap": "butt", "line-join": "miter" } as const;
+    const redzoneRoundLayout = { "line-cap": "round", "line-join": "round" } as const;
+    const redzoneFlatPaint = {
+      "line-color": palette.redzone,
+      "line-width": 1,
+      "line-blur": 0,
+      "line-opacity": 1,
+    };
+    const routeLineLayout = {
+      "line-cap": "round" as const,
+      "line-join": "round" as const,
+      ...(hideRouteOverlays ? { visibility: "none" as const } : {}),
+    };
+    const hiddenLayout: { visibility: "none" } = { visibility: "none" };
 
     try {
       map = new maplibregl.Map({
@@ -526,47 +583,49 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             "source-layer": "redzones",
             minzoom: REDZONE_MIN_ZOOM,
             filter: ["in", ["get", "kind"], ["literal", ["road", "railway"]]],
-            layout: { "line-cap": "round", "line-join": "round" },
-            paint: {
-              "line-color": palette.redzone,
-              "line-width": [
-                "interpolate",
-                ["linear"],
-                ["zoom"],
-                9,
-                4.5,
-                12,
-                8,
-                14,
-                13,
-                17.5,
-                24,
-              ],
-              "line-blur": [
-                "interpolate",
-                ["linear"],
-                ["zoom"],
-                9,
-                3.5,
-                12,
-                6,
-                14,
-                9,
-                17.5,
-                16,
-              ],
-              "line-opacity": [
-                "interpolate",
-                ["linear"],
-                ["zoom"],
-                9,
-                themeRef.current === "dark" ? 0.34 : 0.26,
-                14,
-                themeRef.current === "dark" ? 0.32 : 0.24,
-                17.5,
-                themeRef.current === "dark" ? 0.38 : 0.3,
-              ],
-            },
+            layout: flatRedzones ? redzoneFlatLayout : redzoneRoundLayout,
+            paint: flatRedzones
+              ? redzoneFlatPaint
+              : {
+                  "line-color": palette.redzone,
+                  "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    9,
+                    4.5,
+                    12,
+                    8,
+                    14,
+                    13,
+                    17.5,
+                    24,
+                  ],
+                  "line-blur": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    9,
+                    3.5,
+                    12,
+                    6,
+                    14,
+                    9,
+                    17.5,
+                    16,
+                  ],
+                  "line-opacity": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    9,
+                    themeRef.current === "dark" ? 0.34 : 0.26,
+                    14,
+                    themeRef.current === "dark" ? 0.32 : 0.24,
+                    17.5,
+                    themeRef.current === "dark" ? 0.38 : 0.3,
+                  ],
+                },
           },
           {
             // Ядро — узкая яркая линия поверх ореола: «свечение + чёткая линия».
@@ -576,24 +635,26 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             "source-layer": "redzones",
             minzoom: REDZONE_MIN_ZOOM,
             filter: ["in", ["get", "kind"], ["literal", ["road", "railway"]]],
-            layout: { "line-cap": "round", "line-join": "round" },
-            paint: {
-              "line-color": palette.redzone,
-              "line-width": [
-                "interpolate",
-                ["linear"],
-                ["zoom"],
-                9,
-                0.9,
-                12,
-                1.6,
-                14,
-                2.2,
-                16,
-                3.0,
-              ],
-              "line-opacity": 0.9,
-            },
+            layout: flatRedzones ? redzoneFlatLayout : redzoneRoundLayout,
+            paint: flatRedzones
+              ? redzoneFlatPaint
+              : {
+                  "line-color": palette.redzone,
+                  "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    9,
+                    0.9,
+                    12,
+                    1.6,
+                    14,
+                    2.2,
+                    16,
+                    3.0,
+                  ],
+                  "line-opacity": 0.9,
+                },
           },
           {
             id: "redzones-fill",
@@ -618,32 +679,34 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             "source-layer": "redzones",
             minzoom: REDZONE_MIN_ZOOM,
             filter: ["==", ["get", "kind"], "road"],
-            layout: { "line-cap": "round", "line-join": "round" },
-            paint: {
-              "line-color": palette.redzone,
-              "line-width": [
-                "interpolate",
-                ["linear"],
-                ["zoom"],
-                9,
-                1.0,
-                14,
-                1.6,
-                17.5,
-                2.8,
-              ],
-              "line-opacity": [
-                "interpolate",
-                ["linear"],
-                ["zoom"],
-                9,
-                0.4,
-                14,
-                0.48,
-                17.5,
-                0.62,
-              ],
-            },
+            layout: flatRedzones ? redzoneFlatLayout : redzoneRoundLayout,
+            paint: flatRedzones
+              ? redzoneFlatPaint
+              : {
+                  "line-color": palette.redzone,
+                  "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    9,
+                    1.0,
+                    14,
+                    1.6,
+                    17.5,
+                    2.8,
+                  ],
+                  "line-opacity": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    9,
+                    0.4,
+                    14,
+                    0.48,
+                    17.5,
+                    0.62,
+                  ],
+                },
           },
           {
             // Ж/д — фоновый слой: тонкий пунктир, чтобы не шумел (FX-3).
@@ -653,38 +716,42 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             "source-layer": "redzones",
             minzoom: REDZONE_MIN_ZOOM,
             filter: ["==", ["get", "kind"], "railway"],
-            paint: {
-              "line-color": palette.redzone,
-              "line-width": [
-                "interpolate",
-                ["linear"],
-                ["zoom"],
-                9,
-                1.0,
-                14,
-                1.6,
-                17.5,
-                2.8,
-              ],
-              "line-opacity": [
-                "interpolate",
-                ["linear"],
-                ["zoom"],
-                9,
-                0.4,
-                14,
-                0.48,
-                17.5,
-                0.6,
-              ],
-              "line-dasharray": [3, 3],
-            },
+            paint: flatRedzones
+              ? redzoneFlatPaint
+              : {
+                  "line-color": palette.redzone,
+                  "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    9,
+                    1.0,
+                    14,
+                    1.6,
+                    17.5,
+                    2.8,
+                  ],
+                  "line-opacity": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    9,
+                    0.4,
+                    14,
+                    0.48,
+                    17.5,
+                    0.6,
+                  ],
+                  "line-dasharray": [3, 3],
+                },
           },
           {
             // Изохрона — под зданиями, чтобы 3D-дома не перекрывались.
             id: "isochrone-fill",
             type: "fill",
             source: "isochrone",
+            // P3.3: в v2 изохроны пока не рисуются (visibility: none).
+            ...(hideRouteOverlays ? { layout: hiddenLayout } : {}),
             paint: {
               "fill-color": palette.iso,
               "fill-opacity": 0.14,
@@ -694,6 +761,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             id: "isochrone-line",
             type: "line",
             source: "isochrone",
+            ...(hideRouteOverlays ? { layout: hiddenLayout } : {}),
             paint: {
               "line-color": palette.iso,
               "line-width": 1.5,
@@ -902,6 +970,12 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
               "fill-extrusion-vertical-gradient": false,
             },
           },
+          // P3.3: чернильный язык контуров. Базовый контур (`buildings-contour`,
+          // fill-outline с z12,5) держит первый экран, где город иначе читается
+          // белыми пятнами; толстая чернильная линия (`buildings-ink`, z16) —
+          // крупный план. Только v2 (`skin.ink`); в стиле v1 слоёв нет вовсе,
+          // порядок слоёв прежний.
+          ...(skin?.ink ? [contourLayerSpec(), inkLayerSpec()] : []),
           {
             // V4b6: подсветка нижнего пояса стен (0.6–0.9 м). Выше — обычный
             // фасад. Только тёмная тема, над зданиями и под маршрутами/зонами.
@@ -925,7 +999,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             type: "line",
             source: "routes",
             filter: ["==", ["geometry-type"], "LineString"],
-            layout: { "line-cap": "round", "line-join": "round" },
+            layout: routeLineLayout,
             paint: {
               "line-color": palette.route,
               "line-width": ["interpolate", ["linear"], ["zoom"], 14, 10, 17.5, 24],
@@ -946,7 +1020,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             type: "line",
             source: "routes",
             filter: ["==", ["geometry-type"], "LineString"],
-            layout: { "line-cap": "round", "line-join": "round" },
+            layout: routeLineLayout,
             paint: {
               "line-color": palette.route,
               "line-width": ["interpolate", ["linear"], ["zoom"], 14, 3.2, 17.5, 5.8],
@@ -958,7 +1032,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             type: "line",
             source: "routes",
             filter: ["==", ["geometry-type"], "LineString"],
-            layout: { "line-cap": "round", "line-join": "round" },
+            layout: routeLineLayout,
             paint: {
               "line-color": palette.routeCore,
               "line-width": ["interpolate", ["linear"], ["zoom"], 14, 2, 17.5, 3.6],
@@ -1334,9 +1408,13 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
         );
         if (type) {
           const poiTheme = iconMatch[1] as Theme;
-          map.addImage(e.id, makePoiIconImage(type, poiTheme, paletteFor(poiTheme)), {
-            pixelRatio: POI_PIXEL_RATIO,
-          });
+          map.addImage(
+            e.id,
+            makePoiIconImage(type, poiTheme, paletteFor(poiTheme), poiPlate),
+            {
+              pixelRatio: POI_PIXEL_RATIO,
+            },
+          );
         }
         return;
       }
@@ -1348,6 +1426,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             labelMatch[1] as Theme,
             labelMatch[2],
             paletteFor(labelMatch[1] as Theme),
+            poiPlate,
           ),
           {
             pixelRatio: POI_PIXEL_RATIO,
@@ -1466,6 +1545,9 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
         syncRedzoneVisibility();
       }
       if (map.getLayer("routes-line")) {
+        // P3.3: в v2 маршруты по умолчанию погашены (начальное visibility: none
+        // в стиле), но остаются ручным чипом панели — как в v1. Изохроны в v2
+        // не включаются вовсе (их layout: none движок не переключает).
         const rt = v.routes ? "visible" : "none";
         map.setLayoutProperty("routes-glow", "visibility", rt);
         map.setLayoutProperty("routes-line", "visibility", rt);
@@ -1915,21 +1997,31 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
           map.setPaintProperty(id, prop as never, value as never);
         }
       }
-      map.setPaintProperty("redzones-glow", "line-color", p.redzone);
-      map.setPaintProperty("redzones-glow", "line-opacity", [
-        "interpolate",
-        ["linear"],
-        ["zoom"],
-        9,
-        t === "dark" ? 0.34 : 0.26,
-        14,
-        t === "dark" ? 0.32 : 0.24,
-        17.5,
-        t === "dark" ? 0.38 : 0.3,
-      ] as never);
-      map.setPaintProperty("redzones-core", "line-color", p.redzone);
-      map.setPaintProperty("redzones-road", "line-color", p.redzone);
-      map.setPaintProperty("redzones-rail", "line-color", p.redzone);
+      if (flatRedzones) {
+        // P3.3: стройки v2 — плоская линия 1 px, без blur и без ореола.
+        for (const id of REDZONE_LINE_LAYERS) {
+          map.setPaintProperty(id, "line-color", p.redzone);
+          map.setPaintProperty(id, "line-width", 1);
+          map.setPaintProperty(id, "line-blur", 0);
+          map.setPaintProperty(id, "line-opacity", 1);
+        }
+      } else {
+        map.setPaintProperty("redzones-glow", "line-color", p.redzone);
+        map.setPaintProperty("redzones-glow", "line-opacity", [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          9,
+          t === "dark" ? 0.34 : 0.26,
+          14,
+          t === "dark" ? 0.32 : 0.24,
+          17.5,
+          t === "dark" ? 0.38 : 0.3,
+        ] as never);
+        map.setPaintProperty("redzones-core", "line-color", p.redzone);
+        map.setPaintProperty("redzones-road", "line-color", p.redzone);
+        map.setPaintProperty("redzones-rail", "line-color", p.redzone);
+      }
       map.setPaintProperty("routes-glow", "line-color", p.route);
       map.setPaintProperty("routes-glow", "line-opacity", [
         "interpolate",
