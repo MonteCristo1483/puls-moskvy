@@ -18,6 +18,10 @@ const WEB_ROOT = (() => {
 })();
 
 const PLATE_DIR = join(WEB_ROOT, "app", "v2");
+// Токены P0 переехали из app/v2 в общий слой: плита и прототип карты берут
+// их оттуда, маршрут продукта возьмёт так же. Проверки ниже читают сам файл,
+// поэтому путь меняется вместе с файлом, а утверждения — нет.
+const SKIN_CSS = join(WEB_ROOT, "app", "design", "skin-v2.css");
 const FONTS_DIR = join(WEB_ROOT, "public", "fonts");
 const SHOTS_DIR = join(WEB_ROOT, "shots");
 
@@ -404,7 +408,7 @@ test.describe("v2 · плита стиля", () => {
     }
 
     // Все face — с swap, иначе первый кадр покажет подмену.
-    const css = readFileSync(join(PLATE_DIR, "tokens.css"), "utf8");
+    const css = readFileSync(SKIN_CSS, "utf8");
     const faces = css.match(/@font-face/g) ?? [];
     const swaps = css.match(/font-display:\s*swap/g) ?? [];
     expect(faces.length, "@font-face").toBe(6);
@@ -502,11 +506,14 @@ test.describe("v2 · плита стиля", () => {
   test("7. в CSS и разметке /v2 нет backdrop-filter / mix-blend-mode / feTurbulence", () => {
     const banned = /backdrop-filter|mix-blend-mode|feTurbulence/;
     const files = readdirSync(PLATE_DIR).filter((file) => /\.(css|tsx|ts)$/.test(file));
-    expect(files.length, "файлы маршрута /v2").toBeGreaterThanOrEqual(4);
+    // Токены теперь лежат вне app/v2 — проверяем их отдельным файлом, чтобы
+    // запрещённые приёмы не просочились вместе с переездом.
+    expect(files.length, "файлы маршрута /v2").toBeGreaterThanOrEqual(3);
     for (const file of files) {
       const body = readFileSync(join(PLATE_DIR, file), "utf8");
       expect(banned.test(body), `${file} содержит запрещённый приём`).toBe(false);
     }
+    expect(banned.test(readFileSync(SKIN_CSS, "utf8")), "skin-v2.css содержит запрещённый приём").toBe(false);
 
     // Тени запрещены: вместо них рамки 1 px.
     const css = readFileSync(join(PLATE_DIR, "v2.css"), "utf8");

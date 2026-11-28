@@ -1,7 +1,7 @@
-﻿import type { Metadata, Viewport } from "next";
+import type { Metadata, Viewport } from "next";
 import { preload } from "react-dom";
 import { V2IconPlate, type V2Field, type V2IconKey } from "./icons";
-import "./tokens.css";
+import "../design/skin-v2.css";
 import "./v2.css";
 
 export const metadata: Metadata = {
