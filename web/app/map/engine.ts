@@ -11,19 +11,25 @@ import { MAP_FOG } from "../theme";
 import type { Theme } from "../theme";
 import { basemapLayers, basemapPaint, buildLabelCandidates, geometryInBounds } from "./basemap";
 import type { BasemapProps, LabelCandidate } from "./basemap";
-import { BUILDING_MIN_ZOOM, BUILDING_SHADOW_LAYERS, BUILDING_SHADOW_MIN_ZOOM, DECOR_MIN_ZOOM, FACADE_COARSE_MIN_ZOOM, FACADE_SELECT_ZOOM, FACADE_STEPS, GLOW_BASE_LAYER_ID, GLOW_EDGE_COLOR, GLOW_EDGE_LAYER_ID, GLOW_GROUND_COLOR, GLOW_RINGS, HERO_HALO_LAYER_ID, HERO_WINDOWS_SOURCE_ID, HERO_WINDOW_LAYER_ID, NON_HOME_DIM_MIN_ZOOM, buildRoofEdgeFeatures, buildSelectedWindowFeatures, buildingColorExpr, buildingExtrusionHeightExpr, buildingRoofBaseExpr, buildingRoofColorExpr, buildingRoofHeightExpr, buildingShadowOpacityExpr, facadeImageName, facadeLodForZoom, facadePatternExpr, facadePixelRatio, glowRingOpacity, glowZoomScale, makeFacadeImage, selectedStepColorsExpr } from "./buildings-3d";
+import { BUILDING_MIN_ZOOM, BUILDING_MIN_ZOOM_FULL, BUILDING_SHADOW_LAYERS, BUILDING_SHADOW_MIN_ZOOM, DECOR_MIN_ZOOM, FACADE_COARSE_MIN_ZOOM, FACADE_SELECT_ZOOM, FACADE_STEPS, GLOW_BASE_LAYER_ID, GLOW_EDGE_COLOR, GLOW_EDGE_LAYER_ID, GLOW_GROUND_COLOR, GLOW_RINGS, HERO_HALO_LAYER_ID, HERO_WINDOWS_SOURCE_ID, HERO_WINDOW_LAYER_ID, NON_HOME_DIM_MIN_ZOOM, buildRoofEdgeFeatures, buildSelectedWindowFeatures, buildingColorExpr, buildingExtrusionHeightExpr, buildingRoofBaseExpr, buildingRoofColorExpr, buildingRoofHeightExpr, buildingShadowOpacityExpr, facadeImageName, facadeLodForZoom, facadePatternExpr, facadePixelRatio, glowRingOpacity, glowZoomScale, makeFacadeImage, selectedStepColorsExpr } from "./buildings-3d";
 import type { FacadeLod, FacadeSelectedStep, FacadeStep, FacadeVariant } from "./buildings-3d";
 import { curvedLine, firstCoordinateKey, parseBuildingBreakdown } from "./formatting";
 import { facadeCameraBearing, footprintAreaM2, geometrySignature, lonLatToTileXY, unionFootprintGeometries } from "./geometry";
 import type { GCollection, GFeature } from "./geometry";
 import { DEFAULT_COLOR_STOPS, MAP_LIGHT, MAP_THEMES } from "./palette";
-import type { ColorStops } from "./palette";
+import type { ColorStops, Palette } from "./palette";
 import { BONUS_KEYS, BONUS_TO_LAYER, OVERLAYS_SOURCE, PENALTY_LABELS, PENALTY_TO_KIND, POI_LABELS, POI_LABEL_LAYER, POI_LABEL_SOURCE, POI_LAYER_DEFS, POI_NEAR_DISTRICTS, POI_PIXEL_RATIO, POI_TO_BONUS, POI_TO_ICON, REDZONE_FILL_MIN_ZOOM, REDZONE_LINE_LAYERS, REDZONE_MIN_ZOOM, makePoiIconImage, makePoiLabelImage, makeRedPinEl, poiIconExpression, poiIconName, poiLabelImageName, poiLayers } from "./poi";
 import type { PoiProps, RedzoneProps } from "./poi";
 import { BASEMAP_URL, BUILDINGS_URL, INDEX_URL, MANIFEST_URL, OVERLAYS_URL, ROUTES_URL, fetchGzipJson, fetchPmtilesTile, getPmtilesProtocol, pmtilesRamCache } from "./tiles";
 import type { BuildingMeta, BuildingProps, BuildingRoutes, CompactSearchIndex, DistrictEntry, DistrictManifest, FlatRoutes, IsoGeometry } from "./tiles";
 
 let pmtilesProtocolReady = false;
+
+/**
+ * Свет сцены MapLibre для fill-extrusion. По умолчанию берётся `MAP_LIGHT`
+ * темы; конфиг может подменить его (v2: белый свет без светотени).
+ */
+export type MapLight = (typeof MAP_LIGHT)[Theme];
 
 // Всё состояние компонента карты, которое нужно движку. Поля — ровно те, что
 // захватывал useEffect в map.tsx; передаются значения на момент монтирования.
@@ -32,6 +38,23 @@ export type MapEngineContext = {
   selected: SelectedBuilding | null;
   visible: Visibility;
   theme: Theme;
+  /**
+   * P3.2: палитра карты вместо `MAP_THEMES[theme]`. Не задана — поведение v1
+   * байт в байт: движок читает тему так же, как раньше.
+   */
+  palette?: Palette;
+  /**
+   * P3.2: рост объёма 0→h на z13→15 (v1). `false` — объём сразу полной высоты
+   * и уже с z12,5 (плоская модель v2). По умолчанию `true`.
+   */
+  buildingGrowth?: boolean;
+  /** P3.2: свет сцены вместо `MAP_LIGHT[theme]`. Не задан — свет темы (v1). */
+  light?: MapLight;
+  /**
+   * P3.2: цвет крыши выбранного дома. Не задан — ступень балла, осветлённая
+   * на 5 % (v1).
+   */
+  selectedRoofColor?: string;
   setSearchItems: Dispatch<SetStateAction<SearchItem[]>>;
   setDeepLinkError: Dispatch<SetStateAction<string | null>>;
   setNotice: Dispatch<SetStateAction<string | null>>;
@@ -88,6 +111,10 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
     themeRef,
     updateSelected,
     showNotice,
+    palette: paletteOverride,
+    buildingGrowth = true,
+    light: lightOverride,
+    selectedRoofColor,
   } = ctx;
   if (!containerRef.current) return;
   const container = containerRef.current;
@@ -95,6 +122,14 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
   let map: maplibregl.Map | null = null;
   let basemapDecorTimer: number | null = null;
   let tilePrefetchTimer: number | null = null;
+  // P3.2: единственные точки, где конфиг подменяет тему. Без новых параметров
+  // (v1) обе функции возвращают ровно MAP_THEMES[theme] / MAP_LIGHT[theme].
+  const paletteFor = (t: Theme): Palette => paletteOverride ?? MAP_THEMES[t];
+  const lightFor = (t: Theme): MapLight => lightOverride ?? MAP_LIGHT[t];
+  // Объём с полной высотой и раньше (v2) — иначе полоса роста 13→15 (v1).
+  const buildingMinZoom = buildingGrowth
+    ? BUILDING_MIN_ZOOM
+    : BUILDING_MIN_ZOOM_FULL;
   // Токен поколения префетча: новый прогон/движение камеры отменяет старый.
   let tilePrefetchToken = 0;
 
@@ -237,7 +272,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       pmtilesProtocolReady = true;
     }
 
-    const palette = MAP_THEMES[themeRef.current];
+    const palette = paletteFor(themeRef.current);
 
     // POI — кэш в памяти по районам. Нужен только для ближайших POI
     // выбранного дома (пилюли «Метро · X мин»); на карте рисуются тайлы overlays.
@@ -398,7 +433,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       for (const type of Object.keys(POI_TO_ICON)) {
         const name = poiIconName(t, POI_TO_ICON[type]);
         if (map.hasImage(name)) continue;
-        map.addImage(name, makePoiIconImage(type, t), {
+        map.addImage(name, makePoiIconImage(type, t, paletteFor(t)), {
           pixelRatio: POI_PIXEL_RATIO,
         });
       }
@@ -407,7 +442,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       const name = poiLabelImageName(t, text);
       if (map?.hasImage(name)) return name;
       if (map?.isStyleLoaded()) {
-        map.addImage(name, makePoiLabelImage(t, text), {
+        map.addImage(name, makePoiLabelImage(t, text, paletteFor(t)), {
           pixelRatio: POI_PIXEL_RATIO,
         });
       }
@@ -431,7 +466,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       },
       style: {
         version: 8,
-        light: MAP_LIGHT[themeRef.current],
+        light: lightFor(themeRef.current),
         sky: MAP_FOG[themeRef.current],
         sources: {
           basemap: {
@@ -714,7 +749,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             id: "outline-halo",
             type: "line",
             source: "buildings",
-            minzoom: BUILDING_MIN_ZOOM,
+            minzoom: buildingMinZoom,
             ...buildingSourceLayer,
             layout: { "line-cap": "round", "line-join": "round" },
             paint: {
@@ -734,7 +769,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             id: "outline-core",
             type: "line",
             source: "buildings",
-            minzoom: BUILDING_MIN_ZOOM,
+            minzoom: buildingMinZoom,
             ...buildingSourceLayer,
             layout: { "line-cap": "round", "line-join": "round" },
             paint: {
@@ -787,7 +822,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             id: "buildings",
             type: "fill-extrusion",
             source: "buildings",
-            minzoom: BUILDING_MIN_ZOOM,
+            minzoom: buildingMinZoom,
             ...buildingSourceLayer,
             paint: {
               // fill-extrusion-color поддерживает feature-state,
@@ -797,7 +832,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
                 colorStops,
                 themeRef.current === "dark" ? palette.selectedBody : null,
               ),
-              "fill-extrusion-height": buildingExtrusionHeightExpr(),
+              "fill-extrusion-height": buildingExtrusionHeightExpr(buildingGrowth),
               "fill-extrusion-base": 0,
               "fill-extrusion-opacity": 0.95,
               "fill-extrusion-vertical-gradient": true,
@@ -808,7 +843,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             id: "buildings-selected-body",
             type: "fill-extrusion",
             source: "selectedBuilding",
-            minzoom: BUILDING_MIN_ZOOM,
+            minzoom: buildingMinZoom,
             paint: {
               "fill-extrusion-color":
                 themeRef.current === "dark"
@@ -825,12 +860,12 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             id: "buildings-roof",
             type: "fill-extrusion",
             source: "buildings",
-            minzoom: BUILDING_MIN_ZOOM,
+            minzoom: buildingMinZoom,
             ...buildingSourceLayer,
             paint: {
               "fill-extrusion-color": buildingRoofColorExpr(palette, colorStops),
-              "fill-extrusion-base": buildingRoofBaseExpr(),
-              "fill-extrusion-height": buildingRoofHeightExpr(),
+              "fill-extrusion-base": buildingRoofBaseExpr(buildingGrowth),
+              "fill-extrusion-height": buildingRoofHeightExpr(buildingGrowth),
               "fill-extrusion-opacity": 0.95,
               "fill-extrusion-vertical-gradient": false,
             },
@@ -841,7 +876,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             id: "buildings-selected-roof-edge",
             type: "fill-extrusion",
             source: "selectedRoofEdge",
-            minzoom: BUILDING_MIN_ZOOM,
+            minzoom: buildingMinZoom,
             paint: {
               "fill-extrusion-color": palette.outlineCore,
               "fill-extrusion-base": ["coalesce", ["get", "height"], 9] as never,
@@ -856,9 +891,11 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
             id: "buildings-selected-roof",
             type: "fill-extrusion",
             source: "selectedBuilding",
-            minzoom: BUILDING_MIN_ZOOM,
+            minzoom: buildingMinZoom,
             paint: {
-              "fill-extrusion-color": selectedStepColorsExpr(palette, colorStops, 0.05) as never,
+              "fill-extrusion-color":
+                selectedRoofColor ??
+                (selectedStepColorsExpr(palette, colorStops, 0.05) as never),
               "fill-extrusion-base": ["coalesce", ["get", "height"], 9] as never,
               "fill-extrusion-height": ["+", ["coalesce", ["get", "height"], 9], 0.35] as never,
               "fill-extrusion-opacity": 1,
@@ -997,7 +1034,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       labelMarkers.forEach((m) => m.remove());
       labelMarkers = [];
       labelMeta.length = 0;
-      const p = MAP_THEMES[themeRef.current];
+      const p = paletteFor(themeRef.current);
       const zoom = map.getZoom();
       if (zoom < DECOR_MIN_ZOOM) return;
       const size = zoom >= 16 ? 13.5 : zoom >= 14.2 ? 12.5 : 11.5;
@@ -1296,7 +1333,8 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
           (key) => POI_TO_ICON[key] === (iconMatch[2] as IconKey),
         );
         if (type) {
-          map.addImage(e.id, makePoiIconImage(type, iconMatch[1] as Theme), {
+          const poiTheme = iconMatch[1] as Theme;
+          map.addImage(e.id, makePoiIconImage(type, poiTheme, paletteFor(poiTheme)), {
             pixelRatio: POI_PIXEL_RATIO,
           });
         }
@@ -1304,9 +1342,17 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       }
       const labelMatch = /^poi-label-(light|dark)-([\s\S]+)$/.exec(e.id);
       if (labelMatch) {
-        map.addImage(e.id, makePoiLabelImage(labelMatch[1] as Theme, labelMatch[2]), {
-          pixelRatio: POI_PIXEL_RATIO,
-        });
+        map.addImage(
+          e.id,
+          makePoiLabelImage(
+            labelMatch[1] as Theme,
+            labelMatch[2],
+            paletteFor(labelMatch[1] as Theme),
+          ),
+          {
+            pixelRatio: POI_PIXEL_RATIO,
+          },
+        );
       }
     });
 
@@ -1320,7 +1366,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
 
     const rebuildOverlays = (sel: SelectedBuilding | null, vis: Visibility) => {
       if (!map) return;
-      const theme = MAP_THEMES[themeRef.current];
+      const theme = paletteFor(themeRef.current);
       const themeName = themeRef.current;
       redPins.forEach((m) => m.remove());
       redPins = [];
@@ -1435,7 +1481,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
 
     const addFacadeImages = (t: Theme) => {
       if (!map) return;
-      const p = MAP_THEMES[t];
+      const p = paletteFor(t);
       const selectedStepColor: Record<FacadeStep, string> = {
         vlow: p.selectedVlow,
         low: p.selectedLow,
@@ -1612,6 +1658,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
           currentSelectedFeatures,
           colorStops,
           includeHalo,
+          paletteFor,
         );
         cacheSelectedWindows(id, { signature, includeHalo, data });
       }
@@ -1741,8 +1788,8 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
 
     applyThemeRef.current = (t: Theme) => {
       if (!map || !map.getLayer("buildings")) return;
-      const p = MAP_THEMES[t];
-      map.setLight(MAP_LIGHT[t]);
+      const p = paletteFor(t);
+      map.setLight(lightFor(t));
       map.setSky(MAP_FOG[t]);
       map.setPaintProperty(
         "buildings",
@@ -1752,7 +1799,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       map.setPaintProperty(
         "buildings",
         "fill-extrusion-height",
-        buildingExtrusionHeightExpr(),
+        buildingExtrusionHeightExpr(buildingGrowth),
       );
       map.setPaintProperty(
         "buildings-selected-body",
@@ -1782,18 +1829,19 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       map.setPaintProperty(
         "buildings-roof",
         "fill-extrusion-base",
-        buildingRoofBaseExpr(),
+        buildingRoofBaseExpr(buildingGrowth),
       );
       map.setPaintProperty(
         "buildings-roof",
         "fill-extrusion-height",
-        buildingRoofHeightExpr(),
+        buildingRoofHeightExpr(buildingGrowth),
       );
       if (map.getLayer("buildings-selected-roof")) {
         map.setPaintProperty(
           "buildings-selected-roof",
           "fill-extrusion-color",
-          selectedStepColorsExpr(p, colorStops, 0.05) as never,
+          selectedRoofColor ??
+            (selectedStepColorsExpr(p, colorStops, 0.05) as never),
         );
       }
       if (map.getLayer("buildings-selected-roof-edge")) {

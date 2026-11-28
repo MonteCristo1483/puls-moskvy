@@ -107,8 +107,8 @@ body:has(.v2app) {
   position: relative;
   min-height: 0;
   overflow: hidden;
-  /* Тот же цвет земли, что у светлой подложки движка: без «вспышки». */
-  background: #c3d2e2;
+  /* Тот же цвет земли, что у подложки v2 (V2_MAP.land): без «вспышки». */
+  background: #F2F1EC;
 }
 
 /* Движок вешает на этот же элемент `.maplibregl-map` (position: relative),
