@@ -26,6 +26,7 @@ import type { Theme } from "../../theme";
 import { mountMap } from "../../map/engine";
 import type { BuildingRoutes, FlatRoutes, IsoGeometry } from "../../map/tiles";
 import { V2_MAP_LIGHT, V2_PALETTE } from "./palette-v2";
+import { V2_SKIN } from "./skin-v2";
 
 // ── Корень сайта и адаптер URL данных ──────────────────────────────────────
 //
@@ -292,6 +293,9 @@ export function useV2Session(): V2Session {
         buildingGrowth: false,
         light: V2_MAP_LIGHT,
         selectedRoofColor: V2_PALETTE.selectedRoof,
+        // P3.3: чернильные контуры домов, плоские стройки, выключенные
+        // маршруты/изохроны и бумажные прямоугольные плашки POI.
+        skinV2: V2_SKIN,
         setSearchItems,
         setDeepLinkError,
         setNotice,

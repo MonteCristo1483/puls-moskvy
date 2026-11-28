@@ -15,7 +15,7 @@
 // индекс окружения и год постройки; адрес — 22 px Unbounded. Ре-скин
 // содержимого — P3.3.
 
-import LayerHost from "../../layers/host";
+import LayerHostV2 from "./LayerHostV2";
 import LayersV2 from "./layers-v2";
 import { V2_PALETTE } from "./palette-v2";
 import SearchV2 from "./search-v2";
@@ -78,8 +78,9 @@ export default function AppScreen() {
           </p>
         </aside>
 
-        {/* Слои карты: реестр v1 сам знает, что подключать и что рисовать. */}
-        <LayerHost
+        {/* Слои карты: реестр v1 сам знает, что подключать и что рисовать.
+            P3.3: без canvas-атмосферы v1 — частицы в v2 не рисуются. */}
+        <LayerHostV2
           visible={session.visible}
           theme="light"
           minutes={session.clockMinutes}
