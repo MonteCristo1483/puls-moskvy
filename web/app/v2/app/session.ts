@@ -25,6 +25,7 @@ import type { SearchItem } from "../../search-box";
 import type { Theme } from "../../theme";
 import { mountMap } from "../../map/engine";
 import type { BuildingRoutes, FlatRoutes, IsoGeometry } from "../../map/tiles";
+import { V2_MAP_LIGHT, V2_PALETTE } from "./palette-v2";
 
 // ── Корень сайта и адаптер URL данных ──────────────────────────────────────
 //
@@ -284,6 +285,13 @@ export function useV2Session(): V2Session {
         selected,
         visible,
         theme: themeRef.current,
+        // P3.2: язык v2 на движке v1 — палитра чертежа, белый свет без
+        // светотени, объём сразу полной высотой (z12,5), кислая крыша цели.
+        // Движок без этих полей работает ровно как в v1.
+        palette: V2_PALETTE,
+        buildingGrowth: false,
+        light: V2_MAP_LIGHT,
+        selectedRoofColor: V2_PALETTE.selectedRoof,
         setSearchItems,
         setDeepLinkError,
         setNotice,

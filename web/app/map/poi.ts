@@ -124,8 +124,14 @@ export const poiIconName = (theme: Theme, icon: IconKey) => `poi-${theme}-${icon
 export const poiLabelImageName = (theme: Theme, text: string) => `poi-label-${theme}-${text}`;
 
 // Капля 24×24 CSS px: тот же путь, что был в SVG-маркере (паритет внешнего вида).
-export function makePoiIconImage(type: string, theme: Theme): ImageData {
-  const p = MAP_THEMES[theme];
+// P3.2: палитра может быть подменена движком (v2) — тогда цвет капли берётся
+// из неё, а не из MAP_THEMES темы.
+export function makePoiIconImage(
+  type: string,
+  theme: Theme,
+  palette?: Palette,
+): ImageData {
+  const p = palette ?? MAP_THEMES[theme];
   const color = poiColor(type, p);
   const icon = POI_TO_ICON[type] ?? "shop";
   const canvas = document.createElement("canvas");
@@ -152,31 +158,47 @@ export function makePoiIconImage(type: string, theme: Theme): ImageData {
 // Пилюля подписи («Школа · 7 мин»). Рисунок вместо text-field: в стиле нет
 // глиф-сервера (PBF-шрифты не грузим), а имена POI слишком длинные для
 // постоянных подписей на z15–16.6 — паритет с прежней DOM-пилюлей важнее.
-export function makePoiLabelImage(theme: Theme, text: string): ImageData {
+export function makePoiLabelImage(
+  theme: Theme,
+  text: string,
+  palette?: Palette,
+): ImageData {
   const dark = theme === "dark";
-  const font =
-    "600 11px ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+  // P3.2 (палитра передана): плашка v2 — бумажный фон палитры с чёрным текстом,
+  // без тени, кегль 12 px (норма v2: подпись не мельче 12). Без палитры —
+  // прежняя светлая/тёмная пилюля v1 с кеглем 11.
+  const fontSize = palette ? 12 : 11;
+  const font = `600 ${fontSize}px ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
   const measure = document.createElement("canvas").getContext("2d");
   if (!measure) throw new Error("canvas 2d недоступен");
   measure.font = font;
   const textWidth = Math.ceil(measure.measureText(text).width);
   const width = textWidth + 16; // px-2 с двух сторон
-  const height = 17; // 11px текст + py-0.5
+  const height = palette ? 18 : 17; // 11px текст + py-0.5 (v1) / 12px + py-0.5 (v2)
   const canvas = document.createElement("canvas");
   canvas.width = width * POI_PIXEL_RATIO;
   canvas.height = height * POI_PIXEL_RATIO;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas 2d недоступен");
   ctx.scale(POI_PIXEL_RATIO, POI_PIXEL_RATIO);
-  ctx.shadowColor = "rgba(15, 23, 42, 0.18)";
-  ctx.shadowBlur = 2;
-  ctx.shadowOffsetY = 1;
-  ctx.fillStyle = dark ? "rgba(30, 41, 59, 0.92)" : "rgba(255, 255, 255, 0.92)";
-  ctx.beginPath();
-  ctx.roundRect(0, 0, width, height, height / 2);
-  ctx.fill();
-  ctx.shadowColor = "transparent";
-  ctx.fillStyle = dark ? "#e2e8f0" : "#334155";
+  if (palette) {
+    // Плоская бумага: ни тени, ни полупрозрачности — лист и чернила.
+    ctx.fillStyle = palette.labelHalo;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, width, height, height / 2);
+    ctx.fill();
+    ctx.fillStyle = palette.label;
+  } else {
+    ctx.shadowColor = "rgba(15, 23, 42, 0.18)";
+    ctx.shadowBlur = 2;
+    ctx.shadowOffsetY = 1;
+    ctx.fillStyle = dark ? "rgba(30, 41, 59, 0.92)" : "rgba(255, 255, 255, 0.92)";
+    ctx.beginPath();
+    ctx.roundRect(0, 0, width, height, height / 2);
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = dark ? "#e2e8f0" : "#334155";
+  }
   ctx.font = font;
   ctx.textBaseline = "middle";
   ctx.fillText(text, 8, height / 2 + 0.5);

@@ -16,20 +16,18 @@
 // содержимого — P3.3.
 
 import LayerHost from "../../layers/host";
-import { MAP_THEMES } from "../../map/palette";
 import LayersV2 from "./layers-v2";
+import { V2_PALETTE } from "./palette-v2";
 import SearchV2 from "./search-v2";
 import { useV2Session } from "./session";
 import TimelineV2 from "./timeline-v2";
 
-const LIGHT = MAP_THEMES.light;
-
 /** Легенда — те же HEX, что в палитре карты (не «похожие на глаз»). */
 const LEGEND = [
-  { key: "home", label: "ДОМА", hex: LIGHT.mid },
-  { key: "water", label: "ВОДА", hex: LIGHT.water },
-  { key: "green", label: "ЗЕЛЕНЬ", hex: LIGHT.park },
-  { key: "works", label: "СТРОЙКИ", hex: LIGHT.redzone },
+  { key: "home", label: "ДОМА", hex: V2_PALETTE.mid },
+  { key: "water", label: "ВОДА", hex: V2_PALETTE.water },
+  { key: "green", label: "ЗЕЛЕНЬ", hex: V2_PALETTE.park },
+  { key: "works", label: "СТРОЙКИ", hex: V2_PALETTE.redzone },
 ];
 
 function scoreLabel(index: number | null): string {

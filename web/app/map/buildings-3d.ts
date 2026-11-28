@@ -34,6 +34,28 @@ export const NON_HOME_DIM_MIN_ZOOM = 13.5;
 // «пусто → заминка → сразу полная высота». Механизм роста не менялся.
 export const BUILDING_MIN_ZOOM = 13;
 const BUILDING_GROW_MAX_ZOOM = 15;
+/**
+ * P3.2: нижний зум объёма, когда дом НЕ растёт (v2, плоская модель). Объём
+ * виден сразу полной высотой, начиная с z12,5, — город на обзоре читается
+ * массой, а не «плоскими пятнами до z15».
+ */
+export const BUILDING_MIN_ZOOM_FULL = 12.5;
+
+/**
+ * Высота дома на зуме в метрах — та же арифметика, что в выражениях ниже.
+ * Чистая функция: её проверяет e2e (обе ветки роста), поэтому она вынесена
+ * из шейдерных выражений.
+ *
+ * `grow = true` (v1): 0 м на z13 → полная высота на z15, линейно между.
+ * `grow = false` (v2): полная высота на любом зуме (в т.ч. z12,5).
+ */
+export function buildingHeightForZoom(h: number, zoom: number, grow = true): number {
+  const full = Number.isFinite(h) ? Math.max(0, h) : 9;
+  if (!grow) return full;
+  if (zoom <= BUILDING_MIN_ZOOM) return 0;
+  if (zoom >= BUILDING_GROW_MAX_ZOOM) return full;
+  return full * ((zoom - BUILDING_MIN_ZOOM) / (BUILDING_GROW_MAX_ZOOM - BUILDING_MIN_ZOOM));
+}
 // Тени (3 плоских fill по всем домам) — плавно проявляются с z14.8 к z16.
 export const BUILDING_SHADOW_MIN_ZOOM = 14.8;
 // Декоративные деревья — с z14.5: тайлы overlays нарезаны до z14 (trees уже
@@ -44,53 +66,50 @@ export const TREE_MIN_ZOOM = 14.5;
 // именно сбор (querySourceFeatures по всей подложке) ронял обзор z10–11.
 export const DECOR_MIN_ZOOM = 12.6;
 
-export const buildingExtrusionHeightExpr = () =>
+/** Полная высота дома: выбранный — 0 (его объём рисуется отдельным слоем). */
+const fullHeightExpr = () =>
   [
-    "interpolate",
-    ["linear"],
-    ["zoom"],
-    BUILDING_MIN_ZOOM,
+    "case",
+    ["to-boolean", ["feature-state", "selected"]],
     0,
-    BUILDING_GROW_MAX_ZOOM,
-    [
-      "case",
-      ["to-boolean", ["feature-state", "selected"]],
-      0,
-      ["coalesce", ["get", "height"], 9],
-    ],
+    ["coalesce", ["get", "height"], 9],
   ] as never;
 
-export const buildingRoofBaseExpr = () =>
+/** Полная высота плиты крыши: высота дома + зазор 0,5 м. */
+const fullRoofHeightExpr = () =>
   [
-    "interpolate",
-    ["linear"],
-    ["zoom"],
-    BUILDING_MIN_ZOOM,
+    "case",
+    ["to-boolean", ["feature-state", "selected"]],
     0,
-    BUILDING_GROW_MAX_ZOOM,
-    [
-      "case",
-      ["to-boolean", ["feature-state", "selected"]],
-      0,
-      ["coalesce", ["get", "height"], 9],
-    ],
+    ["+", ["coalesce", ["get", "height"], 9], 0.5],
   ] as never;
 
-export const buildingRoofHeightExpr = () =>
-  [
-    "interpolate",
-    ["linear"],
-    ["zoom"],
-    BUILDING_MIN_ZOOM,
-    0,
-    BUILDING_GROW_MAX_ZOOM,
-    [
-      "case",
-      ["to-boolean", ["feature-state", "selected"]],
-      0,
-      ["+", ["coalesce", ["get", "height"], 9], 0.5],
-    ],
-  ] as never;
+/**
+ * v1: полоса роста 0→h на z13→z15. v2 (`grow = false`): та же геометрия, но
+ * высота полная на всех зумах — без интерполяции 0→h, поэтому объём не
+ * «вырастает» при подлёте, а стоит сразу.
+ */
+const growableHeightExpr = (full: unknown, grow: boolean) =>
+  grow
+    ? ([
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        BUILDING_MIN_ZOOM,
+        0,
+        BUILDING_GROW_MAX_ZOOM,
+        full,
+      ] as never)
+    : (full as never);
+
+export const buildingExtrusionHeightExpr = (grow = true) =>
+  growableHeightExpr(fullHeightExpr(), grow);
+
+export const buildingRoofBaseExpr = (grow = true) =>
+  growableHeightExpr(fullHeightExpr(), grow);
+
+export const buildingRoofHeightExpr = (grow = true) =>
+  growableHeightExpr(fullRoofHeightExpr(), grow);
 
 const isNonHomeBuildingExpr = () => [
   "any",
@@ -281,12 +300,21 @@ export const HERO_WINDOWS_SOURCE_ID = "selectedWindows";
 const HERO_MIN_FOOTPRINT_AREA_M2 = 150;
 const HERO_MIN_FLOORS_FOR_AREA_CHECK = 5;
 
+/**
+ * Палитра темы. P3.2: движок может подменить её (`palette` в конфиге), поэтому
+ * функции, красящие выбранный дом, принимают резолвер. Без него — MAP_THEMES.
+ */
+type PaletteFor = (theme: Theme) => Palette;
+
+const themePalette: PaletteFor = (theme) => MAP_THEMES[theme];
+
 function resolveSelectedBodyColor(
   theme: Theme,
   indexVal: number | null | undefined,
   s: ColorStops | null,
+  paletteFor: PaletteFor = themePalette,
 ): string {
-  const p = MAP_THEMES[theme];
+  const p = paletteFor(theme);
   if (theme === "dark") return p.selectedBody;
   const stops = s ?? DEFAULT_COLOR_STOPS;
   const idx =
@@ -302,6 +330,7 @@ export function buildSelectedWindowFeatures(
   features: maplibregl.GeoJSONFeature[],
   colorStops: ColorStops | null,
   includeHalo: boolean,
+  paletteFor: PaletteFor = themePalette,
 ): FeatureCollection {
   const edges: HeroFacadeEdge[] = [];
   const bodyOccluders: Feature[] = [];
@@ -393,8 +422,18 @@ export function buildSelectedWindowFeatures(
     const buildingHeight = Math.max(0, Number(f.properties?.height ?? 9));
     const indexVal =
       typeof f.properties?.index === "number" ? f.properties.index : Number(f.properties?.index);
-    const bodyColorLight = resolveSelectedBodyColor("light", indexVal, colorStops);
-    const bodyColorDark = resolveSelectedBodyColor("dark", indexVal, colorStops);
+    const bodyColorLight = resolveSelectedBodyColor(
+      "light",
+      indexVal,
+      colorStops,
+      paletteFor,
+    );
+    const bodyColorDark = resolveSelectedBodyColor(
+      "dark",
+      indexVal,
+      colorStops,
+      paletteFor,
+    );
 
     const insetGeometry = (geom: Geometry): Geometry => {
       if (geom.type === "Polygon") {
