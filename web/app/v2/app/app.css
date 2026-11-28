@@ -1,0 +1,835 @@
+/* ============================================================================
+   PULS-MSK · V2 · APP — сетка и размеры первого экрана (структура A).
+
+   Язык v2: плоские заливки, hairline 1 px, радиусы 0, теней нет, градиентов
+   нет (hazard-лента — жёсткие 0-стопы полосами). Кислота — только hazard,
+   метка таймлайна и включённый переключатель (≪ 5 % кадра).
+
+   Размеры A (390×844): hazard 8 · полоса 40 · поиск 44 · док 56 ·
+   таймлайн 64 · карточка 55 % (464 px). Десктоп 1440×900: поиск и легенда
+   в рельсе 320 слева, карточка 400 справа, таймлайн по низу.
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body:has(.v2app) {
+  background: var(--v2-bg);
+}
+
+.v2app {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 8px 40px minmax(0, 1fr) 64px 56px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--v2-bg);
+  color: var(--v2-paper);
+  font-family: var(--v2-mono);
+  font-size: 16px;
+  line-height: 1.25;
+  -webkit-font-smoothing: antialiased;
+}
+
+.v2app button {
+  font-family: inherit;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.v2app :focus-visible {
+  outline: 1px solid var(--v2-acid);
+  outline-offset: 1px;
+}
+
+.v2app-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --- 1. Hazard-лента 8 px ------------------------------------------------- */
+
+.v2app-hazard {
+  grid-row: 1;
+  height: 8px;
+  /* 45°, жёсткие стопы: лайм/чёрный, без растушёвки. */
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--v2-acid) 0 5px,
+    var(--v2-ink) 5px 10px
+  );
+}
+
+/* --- 2. Служебная полоса 40 px -------------------------------------------- */
+
+.v2app-bar {
+  grid-row: 2;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--v2-line);
+  background: var(--v2-panel);
+}
+
+.v2app-brand {
+  font: 700 13px/1 var(--v2-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.v2app-meta {
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.1em;
+  color: var(--v2-paper);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- 3. Сцена: карта и оверлеи ------------------------------------------- */
+
+.v2app-stage {
+  grid-row: 3;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  /* Тот же цвет земли, что у светлой подложки движка: без «вспышки». */
+  background: #c3d2e2;
+}
+
+/* Движок вешает на этот же элемент `.maplibregl-map` (position: relative),
+   поэтому селектор из двух классов: иначе канвас схлопывается в height: 0. */
+.v2app .v2app-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.v2app-canvas canvas {
+  outline: none;
+}
+
+/* --- 4. Поиск 44×44 → поле 44 + подсказки 44 ------------------------------ */
+
+.v2app-search {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.v2app-search__toggle {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--v2-line);
+  background: var(--v2-panel);
+  color: var(--v2-paper);
+}
+
+.v2app-search__toggle:hover {
+  border-color: var(--v2-paper);
+}
+
+.v2app-search__panel {
+  width: min(320px, calc(100vw - 24px));
+  border: 1px solid var(--v2-line);
+  background: var(--v2-panel);
+}
+
+.v2app-search__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--v2-line);
+  color: var(--v2-muted);
+}
+
+.v2app-search__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--v2-paper);
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.02em;
+}
+
+.v2app-search__input::placeholder {
+  color: var(--v2-muted);
+}
+
+.v2app-search__input:focus-visible {
+  outline: none;
+}
+
+.v2app-search__clear {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--v2-line);
+  background: transparent;
+  color: var(--v2-paper);
+  font: 400 14px/1 var(--v2-mono);
+}
+
+.v2app-search__list {
+  display: flex;
+  flex-direction: column;
+}
+
+.v2app-search__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-top: 1px solid var(--v2-line);
+  background: transparent;
+  color: var(--v2-paper);
+  font: 400 12px/1.2 var(--v2-mono);
+  text-align: left;
+}
+
+.v2app-search__item:hover {
+  background: var(--v2-line);
+}
+
+.v2app-search__address {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2app-search__index {
+  flex: none;
+  color: var(--v2-muted);
+}
+
+.v2app-search__empty {
+  margin: 0;
+  padding: 12px 8px;
+  border-top: 1px solid var(--v2-line);
+  font: 400 12px/1.3 var(--v2-mono);
+  color: var(--v2-muted);
+}
+
+/* Чром v2 не показывает плашки и контролы v1 из LayerHost/движка:
+   плашка погоды (10,5 px), бейдж фактов (10–11 px), карточка работ (?work=)
+   и NavigationControl карты — язык v1 и кегль ниже нормы 12 px. В структуре
+   A навигации по кнопкам нет: зум и пан — жестами. Свежесть данных при этом
+   не прячется: недоступный слой работ виден в панели строкой «нет данных»
+   (S9). Ре-скин плашек — P3.3. */
+.v2app [data-weather-pill],
+.v2app [data-facts-badge],
+.v2app [data-work-card],
+.v2app .maplibregl-ctrl-top-right {
+  display: none;
+}
+
+/* --- 5. Легенда (на телефоне нет, на десктопе — рельс) -------------------- */
+
+.v2app-legend {
+  display: none;
+}
+
+/* --- 6. Док 56 px: пилюля 44, «Сейчас» 44, лицензия 12 -------------------- */
+
+.v2app-dock {
+  grid-row: 5;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-top: 1px solid var(--v2-line);
+  background: var(--v2-panel);
+  position: relative;
+  z-index: 20;
+}
+
+.v2app-layers {
+  position: relative;
+  flex: none;
+}
+
+.v2app-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--v2-line);
+  background: var(--v2-bg);
+  color: var(--v2-paper);
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.v2app-pill:hover {
+  border-color: var(--v2-paper);
+}
+
+.v2app-pill__chevron {
+  font-size: 14px;
+  line-height: 1;
+  color: var(--v2-acid);
+}
+
+.v2app-license {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: 400 12px/1.25 var(--v2-mono);
+  letter-spacing: 0.02em;
+  color: var(--v2-muted);
+  overflow-wrap: anywhere;
+}
+
+.v2app-now {
+  flex: none;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--v2-line);
+  background: var(--v2-bg);
+  color: var(--v2-paper);
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.v2app-now[aria-pressed="true"] {
+  background: var(--v2-paper);
+  color: var(--v2-ink);
+  border-color: var(--v2-paper);
+}
+
+/* --- 7. Панель слоёв: 300×300, аккордеоны, строки 44 ---------------------- */
+
+.v2app-layers__panel {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: 300px;
+  height: 300px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--v2-line);
+  background: var(--v2-panel);
+  z-index: 30;
+}
+
+.v2app-layers__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--v2-line);
+}
+
+.v2app-layers__title {
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.v2app-layers__meta {
+  font: 400 12px/1 var(--v2-mono);
+  color: var(--v2-muted);
+  white-space: nowrap;
+}
+
+.v2app-layers__groups {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.v2app-group {
+  border-bottom: 1px solid var(--v2-line);
+}
+
+.v2app-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--v2-paper);
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+}
+
+.v2app-group__head:hover {
+  background: var(--v2-line);
+}
+
+.v2app-group__chevron {
+  color: var(--v2-muted);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.v2app-group__body {
+  display: flex;
+  flex-direction: column;
+}
+
+.v2app-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px 0 20px;
+  border: 0;
+  border-top: 1px solid var(--v2-line);
+  background: transparent;
+  color: var(--v2-paper);
+  font: 400 12px/1 var(--v2-mono);
+  text-align: left;
+}
+
+.v2app-row:hover {
+  background: var(--v2-line);
+}
+
+.v2app-row[disabled] {
+  color: var(--v2-muted);
+  cursor: not-allowed;
+}
+
+.v2app-row__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2app-row__off {
+  flex: none;
+  font-size: 12px;
+  color: var(--v2-muted);
+}
+
+.v2app-switch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--v2-line);
+  background: transparent;
+}
+
+.v2app-switch[data-on="1"] {
+  background: var(--v2-acid);
+  border-color: var(--v2-acid);
+}
+
+.v2app-layers__foot {
+  margin: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--v2-line);
+  font: 400 12px/1.2 var(--v2-mono);
+  color: var(--v2-muted);
+}
+
+/* --- 8. Таймлайн 64 px: шкала 24 ч, подписи каждые 3 ч -------------------- */
+
+.v2app-timeline {
+  grid-row: 4;
+  height: 64px;
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px;
+  border-top: 1px solid var(--v2-line);
+  background: var(--v2-panel);
+  position: relative;
+  z-index: 5;
+  user-select: none;
+}
+
+.v2app-timeline__slider {
+  position: relative;
+  height: 44px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.v2app-timeline__readout {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+  padding: 1px 4px 0;
+  background: var(--v2-panel);
+  color: var(--v2-acid);
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.v2app-timeline__track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  height: 12px;
+  border-top: 1px solid var(--v2-line);
+}
+
+.v2app-timeline__tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 5px;
+  background: var(--v2-line);
+}
+
+.v2app-timeline__tick[data-major="1"] {
+  height: 9px;
+  background: var(--v2-muted);
+}
+
+.v2app-timeline__thumb {
+  position: absolute;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  transform: translateX(-50%);
+  background: var(--v2-acid);
+}
+
+.v2app-timeline__labels {
+  position: relative;
+  height: 19px;
+}
+
+.v2app-timeline__label {
+  position: absolute;
+  top: 1px;
+  transform: translateX(-50%);
+  color: var(--v2-muted);
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.04em;
+}
+
+.v2app-timeline__label:first-child {
+  transform: none;
+}
+
+.v2app-timeline__label--last {
+  transform: translateX(-100%);
+}
+
+/* --- 9. Карточка: нижний лист 55 %, таб, закрытие 44 ---------------------- */
+
+.v2app-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 55dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-top: 1px solid var(--v2-ink);
+  background: var(--v2-paper);
+  color: var(--v2-ink);
+  transform: translateY(100%);
+  transition: transform 220ms ease-out;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.v2app-sheet[data-sheet="open"] {
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.v2app-sheet__bar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  height: 44px;
+  flex: none;
+  border-bottom: 1px solid var(--v2-ink);
+}
+
+.v2app-sheet__tab {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.v2app-sheet__close {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--v2-ink);
+  background: transparent;
+  color: var(--v2-ink);
+  font: 400 18px/1 var(--v2-mono);
+}
+
+.v2app-sheet__close:hover {
+  background: var(--v2-ink);
+  color: var(--v2-paper);
+}
+
+.v2app-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 12px 20px;
+}
+
+.v2app-address {
+  margin: 0;
+  font: 700 22px/1.12 var(--v2-display);
+  letter-spacing: -0.01em;
+}
+
+.v2app-score {
+  margin: 8px 0 0;
+  font: 400 12px/1.3 var(--v2-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.v2app-facts {
+  display: flex;
+  flex-direction: column;
+  margin: 16px 0 0;
+  border-top: 1px solid var(--v2-ink);
+}
+
+.v2app-facts__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--v2-ink);
+}
+
+.v2app-facts__key {
+  font: 400 12px/1.2 var(--v2-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.v2app-facts__value {
+  margin: 0;
+  font: 400 12px/1.2 var(--v2-mono);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.v2app-sheet__hint {
+  margin: 0;
+  font: 400 12px/1.4 var(--v2-mono);
+  color: var(--v2-ink);
+}
+
+/* --- 10. Сообщения движка (deep link, fatal) ----------------------------- */
+
+.v2app-toast {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--v2-paper);
+  background: var(--v2-ink);
+  color: var(--v2-paper);
+}
+
+.v2app-toast__text {
+  flex: 1 1 auto;
+  font: 400 12px/1.35 var(--v2-mono);
+}
+
+.v2app-toast__close {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--v2-line);
+  background: transparent;
+  color: var(--v2-paper);
+  font: 400 14px/1 var(--v2-mono);
+}
+
+.v2app-fatal {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  z-index: 16;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--v2-paper);
+  background: var(--v2-ink);
+  color: var(--v2-paper);
+  font: 400 12px/1.4 var(--v2-mono);
+}
+
+/* ============================================================================
+   Десктоп 1440×900: поиск и легенда — в рельсе 320 слева, карточка 400
+   справа, таймлайн по низу.
+   ========================================================================== */
+
+@media (min-width: 768px) {
+  .v2app-search {
+    left: 12px;
+    right: auto;
+    width: 296px;
+    align-items: flex-start;
+  }
+
+  .v2app-search__toggle {
+    width: 44px;
+    height: 44px;
+  }
+
+  .v2app-search__panel {
+    width: 296px;
+  }
+
+  .v2app-legend {
+    display: block;
+    position: absolute;
+    left: 12px;
+    top: 132px;
+    width: 296px;
+    padding: 12px;
+    border: 1px solid var(--v2-line);
+    background: var(--v2-panel);
+    z-index: 4;
+  }
+
+  .v2app-legend__title {
+    margin: 0 0 8px;
+    font: 400 12px/1 var(--v2-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .v2app-legend__list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .v2app-legend__row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: 400 12px/1 var(--v2-mono);
+  }
+
+  .v2app-legend__swatch {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    border: 1px solid var(--v2-line);
+  }
+
+  .v2app-legend__label {
+    flex: 1 1 auto;
+    letter-spacing: 0.08em;
+  }
+
+  .v2app-legend__hex {
+    color: var(--v2-muted);
+  }
+
+  .v2app-legend__source {
+    margin: 12px 0 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--v2-line);
+    font: 400 12px/1.25 var(--v2-mono);
+    color: var(--v2-muted);
+    letter-spacing: 0.04em;
+  }
+
+  /* Карточка — правый док 400 px во всю высоту карты. */
+  .v2app-sheet {
+    left: auto;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 400px;
+    height: auto;
+    border-top: 0;
+    border-left: 1px solid var(--v2-ink);
+    transform: translateX(100%);
+  }
+
+  .v2app-sheet[data-sheet="open"] {
+    transform: translateX(0);
+  }
+
+  .v2app-address {
+    font-size: 24px;
+  }
+
+  .v2app-license {
+    flex: 0 1 auto;
+  }
+
+  .v2app-dock {
+    justify-content: space-between;
+  }
+}
