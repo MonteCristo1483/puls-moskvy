@@ -3,23 +3,26 @@
   "short_name": "Пульс",
   "start_url": "/puls-moskvy/?source=pwa",
   "display": "standalone",
-  "theme_color": "#6a9d76",
-  "background_color": "#e9e3d6",
+  "theme_color": "#1fbd68",
+  "background_color": "#dfe8f1",
   "icons": [
+    {
+      "src": "/puls-moskvy/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/puls-moskvy/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "/puls-moskvy/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml"
-    },
-    {
-      "src": "/puls-moskvy/icon.svg",
-      "sizes": "192x192",
-      "type": "image/svg+xml"
-    },
-    {
-      "src": "/puls-moskvy/icon.svg",
-      "sizes": "512x512",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ]
 }

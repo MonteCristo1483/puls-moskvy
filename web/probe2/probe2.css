@@ -1,5 +1,5 @@
 /* D2b — пастельная диорама, проба языка.
-   Палитра и радиусы сняты с design/card-diorama-{day,evening}.png.
+   Палитра и радиусы сняты с design/card-diorama-{day,evening}.jpg.
    Анимируются только transform и opacity (220–320 мс). */
 
 :root {

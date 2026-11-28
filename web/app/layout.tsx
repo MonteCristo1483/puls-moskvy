@@ -5,11 +5,34 @@ import { THEME_COLOR } from "./design/tokens";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  // Абсолютные ссылки для og:image: без metadataBase Next подставил бы
+  // http://localhost:3000 и превью ссылки в мессенджерах было бы битым.
+  // Только origin: пути ниже уже содержат /puls-moskvy (иначе подпапка
+  // удваивается: /puls-moskvy/puls-moskvy/og.jpg).
+  metadataBase: new URL("https://montecristo1483.github.io"),
   title: "Пульс Москвы — что сейчас в городе",
   description:
     "Пульс Москвы — что сейчас в городе: погода и ветер, школы, транспорт, парки и жизнь районов по открытым данным.",
   manifest: "/puls-moskvy/manifest.json",
-  icons: { icon: "/puls-moskvy/icon.svg" },
+  // D5: знак «Пульс» (вариант A) — SVG для вкладки, PNG для iOS-домашнего экрана.
+  icons: {
+    icon: "/puls-moskvy/icon.svg",
+    apple: "/puls-moskvy/apple-touch-icon.png",
+  },
+  openGraph: {
+    title: "Пульс Москвы — что сейчас в городе",
+    description:
+      "Пульс Москвы — что сейчас в городе: погода и ветер, школы, транспорт, парки и жизнь районов по открытым данным.",
+    type: "website",
+    images: [
+      {
+        url: "/puls-moskvy/og.jpg",
+        width: 1200,
+        height: 630,
+        alt: "Пульс Москвы — что сейчас в городе, по открытым данным",
+      },
+    ],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

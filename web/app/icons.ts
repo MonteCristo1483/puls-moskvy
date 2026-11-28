@@ -57,3 +57,12 @@ export const SERVICE_PATHS = {
 
 export type IconKey = keyof typeof ICON_PATHS;
 export type ServiceIconKey = keyof typeof SERVICE_PATHS;
+
+/**
+ * D5: знак «Пульс Москвы» (вариант A) — линия ЭКГ в скруглённом квадрате.
+ * Это не категория и не служебная иконка, поэтому путь живёт отдельно, вне
+ * `ICON_PATHS` (там viewBox 24×24 и bbox 16–20 unit, а здесь 512×512): в
+ * `ICON_PATHS` тест D2 проверяет оптический размер каждого глифа.
+ * Геометрия — ровно как в `public/icon.svg`, толщина штриха 44.
+ */
+export const BRAND_PULSE_PATH = "M96 268h72l34-96 46 208 40-152 30 40h98";
