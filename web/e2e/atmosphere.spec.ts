@@ -21,6 +21,18 @@ import {
   snowSpeedPx,
   snowSwayPx,
 } from "../app/atmosphere/precip";
+import {
+  POLLEN_COLORS,
+  POLLEN_MAX_SOURCES,
+  POLLEN_PROFILE,
+  isPollenSeason,
+  pollenMonth,
+  pollenTrail,
+} from "../app/atmosphere/pollen";
+import {
+  nearestSpots,
+  trailCentroid,
+} from "../app/atmosphere/trail";
 import { skyState } from "../app/atmosphere/sky";
 import {
   createStreams,
@@ -67,6 +79,8 @@ async function mockWeather(
       weather_code: options.code,
     },
   };
+  // Один маршрут на страницу: повторная установка не должна оставлять старый.
+  await page.unroute(API).catch(() => {});
   await page.route(API, (route) =>
     route.fulfill({
       status: 200,
@@ -102,6 +116,17 @@ function angleDiff(a: number, b: number): number {
   return Math.abs(((a - b + 540) % 360) - 180);
 }
 
+/** Сколько очагов пыльцы на канвасе (атрибут слоя). */
+function pollenCount(page: Page): Promise<number> {
+  return page.evaluate(() =>
+    Number(
+      document
+        .querySelector('[data-atmosphere="1"]')
+        ?.getAttribute("data-atmosphere-pollen") ?? 0,
+    ),
+  );
+}
+
 function streamScene() {
   const width = 390;
   const height = 844;
@@ -122,10 +147,14 @@ function streamScene() {
   return { width, height, bearing, count, speedPx, span, streams };
 }
 
-async function openAtmosphere(page: Page, options: MockWeather = {}) {
+async function openAtmosphere(
+  page: Page,
+  options: MockWeather = {},
+  query = "",
+) {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockWeather(page, options);
-  await page.goto("./");
+  await page.goto(`./${query}`);
   const canvas = page.locator('[data-atmosphere="1"]');
   await expect(canvas).toBeVisible();
   await expect
@@ -538,6 +567,50 @@ test("Пыль: ≤6 очагов, шлейф по ветру, цвет #ff6b52"
   expect(DUST_COLORS.dark).toBe("#e8604a");
 });
 
+test("Пыльца: сезон апрель–сентябрь, оверрайд месяца для проверок", () => {
+  expect(isPollenSeason(3)).toBe(false);
+  expect(isPollenSeason(4)).toBe(true);
+  expect(isPollenSeason(9)).toBe(true);
+  expect(isPollenSeason(10)).toBe(false);
+  expect(pollenMonth("?month=7")).toBe(7);
+  const real = pollenMonth("");
+  expect(real).toBeGreaterThanOrEqual(1);
+  expect(real).toBeLessThanOrEqual(12);
+  // Некорректный оверрайд не ломает сезон: берётся реальный месяц.
+  expect(pollenMonth("?month=13")).toBe(real);
+});
+
+test("Пыльца: шлейф 10–20 точек, альфа 0,25–0,70, радиус 0,8–1,8, по ветру", () => {
+  const bearing = flightBearingDeg(210);
+  const trail = pollenTrail({
+    x: 200,
+    y: 400,
+    windDirectionFrom: 210,
+    rand: seededRandom(77),
+    timeSec: 0,
+  });
+  expect(trail.points.length).toBeGreaterThanOrEqual(10);
+  expect(trail.points.length).toBeLessThanOrEqual(20);
+  for (const point of trail.points) {
+    expect(point.alpha).toBeGreaterThanOrEqual(POLLEN_PROFILE.alphaMin - 0.001);
+    expect(point.alpha).toBeLessThanOrEqual(POLLEN_PROFILE.alphaMax + 0.001);
+    expect(point.radius).toBeGreaterThanOrEqual(POLLEN_PROFILE.minRadius);
+    expect(point.radius).toBeLessThanOrEqual(POLLEN_PROFILE.maxRadius);
+  }
+  const { dx, dy } = trailCentroid(trail, 200, 400);
+  expect(angleDiff(screenAngle(dx, dy), bearing)).toBeLessThanOrEqual(10);
+  expect(POLLEN_COLORS.light).toBe("#ffd166");
+  expect(POLLEN_COLORS.dark).toBe("#e8b84f");
+});
+
+test("Пыльца: не больше пяти очагов в кадре", () => {
+  const spots = Array.from({ length: 12 }, (_, index) => ({
+    x: index * 60,
+    y: 400,
+  }));
+  expect(nearestSpots(spots, 360, 400, POLLEN_MAX_SOURCES)).toHaveLength(5);
+});
+
 test.describe("Атмосфера: поток частиц на карте", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -716,6 +789,91 @@ test.describe("Атмосфера: поток частиц на карте", () 
     const stats = await frameDiff(page, clear, rain);
     console.log(`MAD rain ${JSON.stringify(stats)}`);
     expect(stats.mad).toBeGreaterThanOrEqual(6);
+  });
+
+  test("пыльца: ?month=7 — 1–5 очагов, 10–20 точек, цвет #ffd166", async ({
+    page,
+  }) => {
+    const canvas = await openAtmosphere(
+      page,
+      { code: 0, precipitation: 0 },
+      "?month=7&theme=light",
+    );
+    await expect(canvas).toHaveAttribute("data-atmosphere-pollen-season", "1");
+    await expect
+      .poll(() => pollenCount(page), {
+        timeout: 30_000,
+        message: "пыльца появилась у парков",
+      })
+      .toBeGreaterThanOrEqual(1);
+    const count = Number(
+      await canvas.getAttribute("data-atmosphere-pollen"),
+    );
+    expect(count).toBeLessThanOrEqual(5);
+    const points = Number(
+      await canvas.getAttribute("data-atmosphere-pollen-points"),
+    );
+    expect(points / count).toBeGreaterThanOrEqual(10);
+    expect(points / count).toBeLessThanOrEqual(20);
+    expect(await canvas.getAttribute("data-atmosphere-pollen-color")).toBe(
+      "#ffd166",
+    );
+  });
+
+  test("пыльца: ?month=11 — частиц нет, дождь работает", async ({ page }) => {
+    const canvas = await openAtmosphere(
+      page,
+      { code: 61, precipitation: 0.4 },
+      "?month=11&theme=light",
+    );
+    await expect(canvas).toHaveAttribute("data-atmosphere-pollen-season", "0");
+    expect(await pollenCount(page)).toBe(0);
+    expect(
+      Number(await canvas.getAttribute("data-atmosphere-precip")),
+    ).toBeGreaterThanOrEqual(250);
+  });
+
+  test("пыльца: границы сезона — 4 и 9 есть, 3 и 10 нет", async ({ page }) => {
+    for (const month of [4, 9]) {
+      const canvas = await openAtmosphere(
+        page,
+        { code: 0, precipitation: 0 },
+        `?month=${month}&theme=light`,
+      );
+      await expect(canvas).toHaveAttribute(
+        "data-atmosphere-pollen-season",
+        "1",
+      );
+      await expect
+        .poll(() => pollenCount(page), {
+          timeout: 30_000,
+          message: `пыльца в месяце ${month}`,
+        })
+        .toBeGreaterThanOrEqual(1);
+    }
+    for (const month of [3, 10]) {
+      const canvas = await openAtmosphere(
+        page,
+        { code: 0, precipitation: 0 },
+        `?month=${month}&theme=light`,
+      );
+      await expect(canvas).toHaveAttribute(
+        "data-atmosphere-pollen-season",
+        "0",
+      );
+      expect(await pollenCount(page)).toBe(0);
+    }
+  });
+
+  test("«О данных»: пыльца помечена как приближение", async ({ page }) => {
+    await mockWeather(page, { code: 0 });
+    await page.goto("./");
+    await page.locator("[data-attribution-plate]").click();
+    const dialog = page.locator("[data-about-data]");
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("Пыльца");
+    await expect(dialog).toContainText("приближение");
+    await expect(dialog).toContainText("OpenStreetMap");
   });
 
   test("чип «Погода и ветер» выключает поток частиц вместе с плашкой", async ({

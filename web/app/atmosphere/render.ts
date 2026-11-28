@@ -1,7 +1,6 @@
 // Рисование потока частиц на canvas 2D. Отдельно от геометрии: здесь только
 // canvas-состояние и кисти, никакой React-логики.
 import type { Theme } from "../theme";
-import type { DustTrail } from "./dust";
 import {
   flightVector,
   snowSwayPx,
@@ -14,6 +13,7 @@ import {
 } from "./precip";
 import { streamDots, type WindStream } from "./streams";
 import { FOG_VEIL_ALPHA } from "./sky";
+import type { Trail } from "./trail";
 import type { AtmospherePalette } from "./wind";
 
 const TAU = Math.PI * 2;
@@ -278,10 +278,10 @@ export function drawFog(
   }
 }
 
-/** Пыль: красные точки шлейфа возле очага стройки. */
-export function drawDust(
+/** Шлейф частиц (пыль стройки или пыльца парка): точки с угасанием. */
+export function drawTrails(
   ctx: CanvasRenderingContext2D,
-  trails: readonly DustTrail[],
+  trails: readonly Trail[],
   color: string,
   opacity: number,
 ): void {
