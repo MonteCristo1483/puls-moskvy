@@ -155,27 +155,40 @@ html[data-sky="dusk"] .sky-twilight {
    перетекать, а не щёлкать. Анимируем только цветовые свойства — никаких
    transform/filter, иначе дёргается карта. `:where()` держит специфичность
    нулевой, чтобы не отменять собственные transition-* утилиты компонентов;
-   элементы с transition-colors получают ту же длительность явно. */
-@media (prefers-reduced-motion: no-preference) {
-  html,
-  body {
-    transition:
-      background-color 500ms ease,
-      color 500ms ease;
-  }
+   элементы с transition-colors получают ту же длительность явно.
 
-  html[data-theme] .transition-colors {
-    transition-duration: 500ms;
-  }
+   D1 (28.11): правила завёрнуты в `@layer base` намеренно. Нелейерные стили
+   в CSS сильнее любых `@layer`, и раньше это правило перебивало
+   `transition-[width,height,border-radius]` у панели слоёв — морф геометрии
+   не запускался вовсе (проверено: computed transition-property приходил
+   цветовой, а не width/height). В базовом слое приоритет у утилит Tailwind,
+   а цветовой переход по умолчанию сохраняется. */
+@layer base {
+  @media (prefers-reduced-motion: no-preference) {
+    html,
+    body {
+      transition:
+        background-color 500ms ease,
+        color 500ms ease;
+    }
 
-  :where(html[data-theme], html[data-theme] *) {
-    transition-property: background-color, border-color, color, fill, stroke;
-    transition-duration: 500ms;
-    transition-timing-function: ease;
+    html[data-theme] .transition-colors {
+      transition-duration: 500ms;
+    }
+
+    :where(html[data-theme], html[data-theme] *) {
+      transition-property: background-color, border-color, color, fill, stroke;
+      transition-duration: 500ms;
+      transition-timing-function: ease;
+    }
   }
 }
 
-/* Для тех, кому движение мешает, смена темы и сумерек происходит мгновенно. */
+/* Для тех, кому движение мешает, смена темы и сумерек происходит мгновенно.
+   Этот блок намеренно оставлен ВНЕ `@layer`: он должен перебивать и базовые
+   правила выше, и собственные `transition` компонентов (например
+   `.sky-twilight { transition: opacity 480ms }`), иначе reduced-motion
+   перестаёт работать — проверено тестом D4. */
 @media (prefers-reduced-motion: reduce) {
   html,
   body,

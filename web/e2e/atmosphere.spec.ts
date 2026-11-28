@@ -584,21 +584,21 @@ test.describe("Атмосфера: поток частиц на карте", () 
       expect(layerIds).not.toContain("shadows-dust-arrows");
     }
 
-    // Канвас не перехватывает клики: под точкой чипа — сам чип.
+    // Канвас не перехватывает клики: под точкой видимого контрола — сам контрол.
+    // D1 (28.11): на 390 px колонка чипов свёрнута в пилюлю «Слои», поэтому тот
+    // же смысл проверяем на пилюле — клик доходит до кнопки интерфейса, а не до
+    // канваса частиц.
     await expect(page.locator(".bg-splash")).toHaveCount(0);
-    const chip = page
-      .locator("label")
-      .filter({ hasText: "Погода и ветер" })
-      .first();
-    await expect(chip).toBeVisible();
-    const box = await chip.boundingBox();
+    const control = page.getByRole("button", { name: /Слои/ }).first();
+    await expect(control).toBeVisible();
+    const box = await control.boundingBox();
     expect(box).not.toBeNull();
     const hit = await page.evaluate(
       ({ x, y }) => {
         const element = document.elementFromPoint(x, y);
         const overlay = document.querySelector('[data-atmosphere="1"]');
         return {
-          inChip: Boolean(element?.closest("label")),
+          inChip: Boolean(element?.closest("label, button")),
           isAtmosphere: Boolean(element?.closest('[data-atmosphere="1"]')),
           pointerEvents: overlay
             ? getComputedStyle(overlay).pointerEvents
