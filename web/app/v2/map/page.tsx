@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import V2MapScreen from "./MapScreen";
-import "../tokens.css";
+import "../../design/skin-v2.css";
 
 // Маршрут прототипа: /v2/map/. Это кадр-решение для владельца, а не продукт,
 // поэтому страница закрыта от индексации и не участвует в навигации v1.
