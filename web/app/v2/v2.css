@@ -1,0 +1,603 @@
+﻿/* ============================================================================
+   PULS-MSK · V2 · P0 «плита стиля» — раскладка.
+
+   Язык: индустриальная печатная маркировка. Плоские заливки, hairline 1 px,
+   жёсткие углы (radius 0), чёрные ярлыки-таблички, силуэты в квадратных
+   плашках, hazard-полосы 45°, один кислотный акцент на экран (≤ 5 % площади).
+
+   Запреты слоя (проверяются e2e — буквальным поиском по файлам):
+   · ни одного приёма из стоп-листа брифа: блюр подложки, блендинг, шум;
+   · нет теней — вместо них рамки 1 px;
+   · нет градиентов — только плоские заливки; hazard и хатч собраны на
+     жёстких 0-стопах, то есть полосами, а не растушёвкой.
+   ============================================================================ */
+
+* {
+  box-sizing: border-box;
+}
+
+body:has(.v2-root) {
+  background: var(--v2-bg);
+}
+
+.v2-root {
+  min-height: 100dvh;
+  background: var(--v2-bg);
+  color: var(--v2-paper);
+  font-family: var(--v2-mono);
+  font-size: 16px;
+  line-height: 1.4;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  padding-bottom: 28px;
+}
+
+.v2-wrap {
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+@media (min-width: 760px) {
+  .v2-wrap {
+    padding: 0 24px;
+  }
+}
+
+/* --- 1. Шапка -------------------------------------------------------------- */
+
+.v2-hazard {
+  height: var(--v2-hazard);
+  /* 45°, жёсткие стопы: лайм/чёрный, без растушёвки */
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--v2-acid) 0 7px,
+    var(--v2-ink) 7px 14px
+  );
+  border-bottom: 1px solid var(--v2-ink);
+}
+
+.v2-head {
+  border-bottom: 1px solid var(--v2-line);
+}
+
+.v2-head__in {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0 18px;
+}
+
+.v2-head__top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.v2-head__tag {
+  display: inline-block;
+  background: var(--v2-ink);
+  color: var(--v2-paper);
+  border: 1px solid var(--v2-paper);
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.16em;
+  padding: 7px 9px 6px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.v2-head__mark {
+  font-family: var(--v2-pixel);
+  font-weight: 400;
+  font-size: clamp(40px, 9vw, 72px);
+  line-height: 0.74;
+  letter-spacing: 0.02em;
+  color: var(--v2-paper);
+}
+
+.v2-h1 {
+  margin: 0;
+  font: 700 clamp(32px, 5.6vw, 44px) / 0.92 var(--v2-display);
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: var(--v2-paper);
+}
+
+.v2-head__sub {
+  margin: 0;
+  font: 400 24px/1.1 var(--v2-mono);
+  letter-spacing: 0.02em;
+  color: var(--v2-muted);
+}
+
+.v2-head__meta {
+  margin: 0;
+  font: 400 12px/1.4 var(--v2-mono);
+  letter-spacing: 0.05em;
+  color: var(--v2-paper);
+}
+
+/* --- Блоки с ярлыком-табом ------------------------------------------------- */
+
+.v2-sec {
+  position: relative;
+  margin-top: 34px;
+  border: 1px solid var(--v2-line);
+  background: var(--v2-panel);
+  --fg: var(--v2-paper);
+  --rule: var(--v2-line);
+  --sec-bg: var(--v2-panel);
+  color: var(--fg);
+}
+
+/* Бумажный блок — «оттиск» на тёмной плите: чёрные линейки, чёрный текст. */
+.v2-sec--paper {
+  --fg: var(--v2-ink);
+  --rule: var(--v2-ink);
+  --sec-bg: var(--v2-paper);
+  background: var(--v2-paper);
+  border-color: var(--v2-paper);
+}
+
+.v2-tab {
+  position: absolute;
+  top: 0;
+  left: -1px;
+  /* выступает над блоком и на 9 px заходит на его край — «приклеен» */
+  transform: translateY(calc(-100% + 9px));
+  z-index: 2;
+  background: var(--v2-ink);
+  color: var(--v2-paper);
+  border: 1px solid var(--v2-paper);
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.16em;
+  padding: 6px 10px 5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.v2-sec__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 14px 14px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.v2-h2 {
+  margin: 0;
+  font: 700 24px/1 var(--v2-display);
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+  color: var(--fg);
+}
+
+.v2-sec__code {
+  font: 400 12px/1.2 var(--v2-mono);
+  letter-spacing: 0.12em;
+  color: var(--fg);
+  text-align: right;
+  white-space: nowrap;
+  margin-left: auto;
+}
+
+.v2-note {
+  margin: 0;
+  padding: 0 14px 14px;
+  font: 400 12px/1.5 var(--v2-mono);
+  letter-spacing: 0.04em;
+  color: var(--fg);
+}
+
+.v2-note--pad {
+  padding-top: 12px;
+}
+
+/* --- 2. Палитра ------------------------------------------------------------ */
+
+.v2-pal {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1px;
+  background: var(--rule);
+}
+
+@media (min-width: 760px) {
+  .v2-pal {
+    grid-template-columns: 1fr 1fr;
+  }
+  .v2-pal > .v2-sw:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.v2-sw {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  background: var(--sec-bg);
+  color: var(--fg);
+}
+
+.v2-sw__chip {
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--v2-line);
+}
+
+.v2-sw__txt {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.v2-sw__name {
+  font: 400 12px/1.2 var(--v2-mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.v2-sw__val {
+  font: 400 12px/1.3 var(--v2-mono);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- 3. Типографика -------------------------------------------------------- */
+
+.v2-scale {
+  display: flex;
+  flex-direction: column;
+}
+
+.v2-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  align-items: baseline;
+  padding: 16px 14px;
+  border-top: 1px solid var(--rule);
+}
+
+.v2-row:first-child {
+  border-top: 0;
+}
+
+@media (min-width: 900px) {
+  .v2-row {
+    grid-template-columns: 156px minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+
+.v2-row__tag {
+  font: 400 12px/1.4 var(--v2-mono);
+  letter-spacing: 0.1em;
+  color: var(--fg);
+  text-transform: uppercase;
+}
+
+.v2-s44 {
+  font: 700 44px/0.94 var(--v2-display);
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+.v2-s32 {
+  font: 700 32px/1 var(--v2-display);
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+}
+
+.v2-s24 {
+  font: 700 24px/1.05 var(--v2-display);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.v2-s16 {
+  font: 400 16px/1.5 var(--v2-mono);
+  letter-spacing: 0.01em;
+}
+
+.v2-s12 {
+  font: 400 12px/1.5 var(--v2-mono);
+  letter-spacing: 0.04em;
+}
+
+.v2-pixel {
+  font: 400 24px/1 var(--v2-pixel);
+  letter-spacing: 0.04em;
+}
+
+/* --- 4. Иконки-плашки ------------------------------------------------------ */
+
+.v2-icos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--rule);
+}
+
+@media (min-width: 640px) {
+  .v2-icos {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.v2-ico {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 14px;
+  background: var(--sec-bg);
+  color: var(--fg);
+}
+
+.v2-ico__plate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--v2-line);
+}
+
+.v2-ico__cap {
+  font: 400 12px/1.3 var(--v2-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.v2-ico--acid .v2-ico__plate {
+  background: var(--v2-acid);
+  color: var(--v2-ink);
+  border-color: var(--v2-acid);
+}
+
+.v2-ico--ink .v2-ico__plate {
+  background: var(--v2-ink);
+  color: var(--v2-paper);
+  border-color: var(--v2-line);
+}
+
+.v2-ico--danger .v2-ico__plate {
+  background: var(--v2-danger);
+  color: var(--v2-paper);
+  border-color: var(--v2-danger);
+}
+
+.v2-ico--paper .v2-ico__plate {
+  background: var(--v2-paper);
+  color: var(--v2-ink);
+  border-color: var(--v2-paper);
+}
+
+.v2-ico--steel .v2-ico__plate {
+  background: var(--v2-steel);
+  color: var(--v2-paper);
+  border-color: var(--v2-steel);
+}
+
+/* --- 5. Кнопки ------------------------------------------------------------- */
+
+.v2-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 14px 12px;
+}
+
+.v2-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: var(--v2-r);
+  font: 400 24px/1 var(--v2-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.v2-btn--primary {
+  background: var(--v2-acid);
+  border-color: var(--v2-acid);
+  color: var(--v2-ink);
+}
+
+.v2-btn--secondary {
+  background: var(--v2-paper);
+  border-color: var(--v2-paper);
+  color: var(--v2-ink);
+}
+
+/* Бумага на красном — 4,3:1: AA обычного кегля не берётся, поэтому весь
+   ряд кнопок набран крупно (≥ 24 px) и правило одно на линейку. */
+.v2-btn--danger {
+  background: var(--v2-danger);
+  border-color: var(--v2-danger);
+  color: var(--v2-paper);
+}
+
+.v2-btn:disabled {
+  background: transparent;
+  border-color: var(--v2-line);
+  color: var(--v2-muted);
+  cursor: not-allowed;
+}
+
+.v2-root :focus-visible {
+  outline: 2px solid var(--v2-acid);
+  outline-offset: 2px;
+}
+
+/* --- 6. Поле ввода --------------------------------------------------------- */
+
+.v2-field {
+  display: block;
+  padding: 16px 14px;
+}
+
+.v2-field__label {
+  display: block;
+  margin-bottom: 8px;
+  font: 400 12px/1.3 var(--v2-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg);
+}
+
+.v2-input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  background: transparent;
+  border: 1px solid var(--v2-line);
+  border-radius: var(--v2-r);
+  color: var(--v2-paper);
+  font: 400 24px/1 var(--v2-mono);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.v2-input::placeholder {
+  color: var(--v2-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.v2-input:hover {
+  border-color: var(--v2-muted);
+}
+
+.v2-input:focus-visible {
+  outline: 2px solid var(--v2-acid);
+  outline-offset: 2px;
+  border-color: var(--v2-acid);
+}
+
+/* --- 7. Карточка-образец (бумага) ------------------------------------------ */
+
+.v2-card {
+  padding: 14px 14px 16px;
+  color: var(--fg);
+}
+
+.v2-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.v2-card__title {
+  margin: 0;
+  font: 700 24px/1.05 var(--v2-display);
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+}
+
+/* Сигнальный цвет — только кегль ≥ 24 px. */
+.v2-flag {
+  background: var(--v2-signal);
+  color: var(--v2-ink);
+  font: 400 24px/1 var(--v2-mono);
+  letter-spacing: 0.04em;
+  padding: 5px 8px 4px;
+  white-space: nowrap;
+}
+
+.v2-card__rows {
+  margin: 0;
+  padding: 0;
+}
+
+.v2-card__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.v2-card__row dt {
+  font: 400 12px/1.3 var(--v2-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.v2-card__row dd {
+  margin: 0;
+  font: 400 16px/1.2 var(--v2-mono);
+  letter-spacing: 0.01em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-card__spec {
+  margin: 12px 0 0;
+  font: 400 12px/1.4 var(--v2-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* --- 8. Диагональная штриховка -------------------------------------------- */
+
+.v2-hatch {
+  position: relative;
+  height: 104px;
+  background: var(--sec-bg);
+  border-bottom: 1px solid var(--rule);
+  overflow: hidden;
+}
+
+.v2-hatch::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.06;
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--v2-paper) 0 1px,
+    transparent 1px 6px
+  );
+}
+
+/* --- Подвал ---------------------------------------------------------------- */
+
+.v2-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 34px;
+  padding-top: 12px;
+  border-top: 1px solid var(--v2-line);
+  font: 400 12px/1.5 var(--v2-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--v2-paper);
+}
