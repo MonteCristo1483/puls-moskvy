@@ -1,17 +1,17 @@
 "use client";
 
-// «Атмосфера»: ветер как поток частиц на canvas 2D вместо стрелок-символов.
-// Один canvas на весь экран, клики не ловит, под панелями (z-index как у
-// `.sky-twilight`). Данные — из общего стека погоды (`context.weather`), поэтому
-// своего запроса нет: пока снимка нет, канваса нет вообще (S9).
+// «Атмосфера»: ленты ветра, осадки, туман, пыль и пыльца на одном canvas 2D.
+// Canvas на весь экран, клики не ловит, под панелями (z-index как у
+// `.sky-twilight`). Данные — из общего стека погоды (`context.weather`),
+// поэтому своего запроса нет: пока снимка нет, канваса нет вообще (S9).
 //
-// Состояние неба (skyState по weather_code) добавляет к струям осадки:
-// дождь — штрихи по ветру, снег — медленные снежинки с покачиванием, туман —
-// крупные клочья. Переходы только прозрачностью, 350 мс; в дождь и снег
-// лазурные струи гаснут до 0,3, в туман — до нуля.
+// Состояние неба (skyState по weather_code) добавляет к лентам осадки:
+// дождь — штрихи по ветру, снег — мягкие снежинки, туман — крупные клочья.
+// Переходы только прозрачностью, 350 мс; в дождь и снег ленты гаснут до 0,3,
+// в туман — до нуля.
 //
 // Пыль строек приходит из общего store (`dust-store`): её публикует слой
-// «Тени и пыль», поэтому выключенный слой гасит и шлейфы.
+// «Тени и пыль». Пыльца — жёлтые короткие ленты у парков (POI), апрель–сентябрь.
 //
 // Анимация — requestAnimationFrame; на скрытой вкладке rAF останавливается, а
 // при `prefers-reduced-motion: reduce` рисуется один статичный кадр без rAF.
@@ -27,9 +27,10 @@ import { dustStore, type DustHotspot } from "./dust-store";
 import {
   POLLEN_COLORS,
   POLLEN_MAX_SOURCES,
+  createPollenRibbon,
   isPollenSeason,
+  pollenEnabled,
   pollenMonth,
-  pollenTrail,
 } from "./pollen";
 import {
   advanceFog,
@@ -38,18 +39,20 @@ import {
   createFog,
   createRain,
   createSnow,
-  rainSpeedPx,
   rainCount,
-  snowSpeedPx,
+  rainSpeedPx,
   snowCount,
+  snowSpeedPx,
   type FogPuff,
   type RainDrop,
   type SnowFlake,
 } from "./precip";
 import {
-  drawAtmosphereFrame,
+  clearAtmosphere,
   drawFog,
+  drawPollenRibbons,
   drawRain,
+  drawRibbons,
   drawSnow,
   drawTrails,
 } from "./render";
@@ -63,48 +66,52 @@ import {
   type SkyKind,
 } from "./sky";
 import {
-  advanceStreams,
-  createStreams,
-  flowSpan,
+  createRibbons,
   seededRandom,
   streamParticleTotal,
   streamRandom,
-  type WindStream,
+  type WindRibbon,
 } from "./streams";
 import type { Trail } from "./trail";
 import {
-  atmospherePalette,
   flightBearingDeg,
   streamCount,
-  streamLengthPx,
   streamSpeedPx,
 } from "./wind";
 
 /** Потолок devicePixelRatio: на 3x канвас в 9 раз дороже, а разницы не видно. */
 const MAX_DPR = 2;
-/** Вкладка могла провиснуть — не телепортируем струи через полэкрана. */
+/** Вкладка могла провиснуть — не телепортируем ленты через полэкрана. */
 const MAX_FRAME_DT = 0.05;
 /** Seed шлейфов пыли: у каждого очага свой, картина стабильна между кадрами. */
 const DUST_SEED = 907;
-/** Seed шлейфов пыльцы: отдельный, чтобы рисунок не совпадал с пылью. */
+/** Seed пыльцевых лент: отдельный, чтобы рисунок не совпадал с пылью. */
 const POLLEN_SEED = 613;
 /** Источник POI/парков в стиле карты (тот же PMTiles, что у слоёв POI). */
 const POI_SOURCE = "overlays";
 const POI_SOURCE_LAYER = "poi";
 const EMPTY_HOTSPOTS: DustHotspot[] = [];
+/** Сколько раз пробуем собрать парки, пока тайлы/карта не готовы. */
+const POLLEN_RETRY_LIMIT = 60;
+const POLLEN_RETRY_MS = 250;
 
 type MapInstance = NonNullable<ReturnType<LayerContext["getMap"]>>;
 
+type PollenGroup = {
+  lon: number;
+  lat: number;
+  ribbon: WindRibbon;
+};
+
 type Scene = {
   kind: SkyKind;
-  streams: WindStream[];
+  ribbons: WindRibbon[];
   rain: RainDrop[];
   snow: SnowFlake[];
   fog: FogPuff[];
   width: number;
   height: number;
   bearingDeg: number;
-  span: number;
   speedPx: number;
 };
 
@@ -150,7 +157,16 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
     const windValue: number = windMs;
     const directionValue: number = directionFrom;
 
-    const palette = atmospherePalette(theme);
+    /**
+     * Карта может появиться после монтирования слоя: тогда ref ещё пуст, а
+     * context.getMap() уже отдаёт экземпляр. Кэшируем его в ref.
+     */
+    function currentMap(): MapInstance | null {
+      const map = mapRef.current ?? context.getMap();
+      if (map) mapRef.current = map;
+      return map;
+    }
+
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let scene: Scene | null = null;
     let frameId = 0;
@@ -173,18 +189,80 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
     let lastPollenPoints = -1;
 
     // Сезон пыльцы: `?month=` — оверрайд только для проверок и кадров, иначе
-    // реальная московская дата (см. pollenMonth). Вне апреля–сентября частиц
-    // пыльцы нет вообще — даже запрос парков не делаем.
+    // реальная московская дата (см. pollenMonth). `?pollen=0` — «кадр без
+    // пыльцы» для MAD (см. pollenEnabled). Вне сезона пыльца не строится.
     const month = pollenMonth(window.location.search);
     const pollenSeason = isPollenSeason(month);
-    const pollenSpots: DustHotspot[] = [];
-    // Карта может появиться позже эффекта: слушатели навешиваем лениво и
-    // пробуем собрать очаги раз в секунду, пока парки не нашлись.
+    const pollenShown = pollenSeason && pollenEnabled(window.location.search);
+    const pollenGroups: PollenGroup[] = [];
+    const pollenRibbonCache: Record<string, WindRibbon> = {};
     let attachedMap: MapInstance | null = null;
-    let lastPollenAttempt = 0;
+    // −Infinity: первые кадры страницы идут раньше, чем performance.now() > 1 с,
+    // и проверка «прошла ли секунда» не должна блокировать первый сбор очагов.
+    let lastPollenAttempt = Number.NEGATIVE_INFINITY;
+    let pollenRetries = 0;
+    const retryTimers: number[] = [];
+
+    /** Повтор сбора очагов: тайлы и карта могут появиться позже эффекта. */
+    function schedulePollenRetry() {
+      if (pollenRetries >= POLLEN_RETRY_LIMIT) return;
+      pollenRetries += 1;
+      retryTimers.push(window.setTimeout(refreshPollenSpots, POLLEN_RETRY_MS));
+    }
+
+    /** Очаги пыльцы — точки парков из POI-слоя карты (своих данных не вводим). */
+    function refreshPollenSpots() {
+      if (!pollenShown) return;
+      attachPollenListeners();
+      const map = currentMap();
+      if (!map) {
+        schedulePollenRetry();
+        return;
+      }
+      let features: Array<{
+        properties?: { type?: string } | null;
+        geometry?: { type: string; coordinates?: unknown };
+      }> = [];
+      try {
+        features = map.querySourceFeatures(POI_SOURCE, {
+          sourceLayer: POI_SOURCE_LAYER,
+        }) as never;
+      } catch {
+        schedulePollenRetry();
+        return;
+      }
+      const seen: Record<string, true> = {};
+      const next: PollenGroup[] = [];
+      const diagonal = scene ? Math.hypot(scene.width, scene.height) : 0;
+      for (const feature of features) {
+        if (feature.properties?.type !== "park") continue;
+        const geometry = feature.geometry;
+        if (!geometry || geometry.type !== "Point") continue;
+        const coordinates = geometry.coordinates as [number, number];
+        const key = `${coordinates[0].toFixed(5)},${coordinates[1].toFixed(5)}`;
+        if (seen[key]) continue;
+        seen[key] = true;
+        if (!pollenRibbonCache[key] && diagonal > 0) {
+          pollenRibbonCache[key] = createPollenRibbon({
+            diagonal,
+            rand: seededRandom(POLLEN_SEED + next.length * 89),
+          });
+        }
+        const ribbon = pollenRibbonCache[key];
+        if (ribbon) {
+          next.push({ lon: coordinates[0], lat: coordinates[1], ribbon });
+        }
+      }
+      pollenGroups.length = 0;
+      pollenGroups.push(...next);
+      // Тайлы парков могут догружаться после первого кадра: повторяем попытку,
+      // иначе в reduce-режиме (один статичный кадр) пыльца не появится вовсе.
+      if (pollenGroups.length === 0) schedulePollenRetry();
+      if (staticMode) draw();
+    }
 
     function attachPollenListeners() {
-      const map = mapRef.current;
+      const map = currentMap();
       if (!map || attachedMap === map) return;
       if (attachedMap) {
         attachedMap.off("idle", refreshPollenSpots);
@@ -196,49 +274,16 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
     }
 
     function maybeRefreshPollen() {
-      if (!pollenSeason) return;
+      if (!pollenShown) return;
       const now = performance.now();
-      if (pollenSpots.length > 0 || now - lastPollenAttempt < 1000) return;
+      if (pollenGroups.length > 0 || now - lastPollenAttempt < 1000) return;
       lastPollenAttempt = now;
       attachPollenListeners();
       refreshPollenSpots();
     }
 
-    /** Очаги пыльцы — точки парков из POI-слоя карты (своих данных не вводим). */
-    function refreshPollenSpots() {
-      if (!pollenSeason) return;
-      const map = mapRef.current;
-      if (!map) return;
-      let features: Array<{
-        properties?: { type?: string } | null;
-        geometry?: { type: string; coordinates?: unknown };
-      }> = [];
-      try {
-        features = map.querySourceFeatures(POI_SOURCE, {
-          sourceLayer: POI_SOURCE_LAYER,
-        }) as never;
-      } catch {
-        return;
-      }
-      const seen: Record<string, true> = {};
-      const next: DustHotspot[] = [];
-      for (const feature of features) {
-        if (feature.properties?.type !== "park") continue;
-        const geometry = feature.geometry;
-        if (!geometry || geometry.type !== "Point") continue;
-        const coordinates = geometry.coordinates as [number, number];
-        const key = `${coordinates[0].toFixed(5)},${coordinates[1].toFixed(5)}`;
-        if (seen[key]) continue;
-        seen[key] = true;
-        next.push({ lon: coordinates[0], lat: coordinates[1] });
-      }
-      // Пересобираем список: ушли из района парков — ушли и очаги.
-      pollenSpots.length = 0;
-      pollenSpots.push(...next);
-    }
-
     function projectDustTrails(): DustTrail[] {
-      const map = mapRef.current;
+      const map = currentMap();
       const spots = hotspotsRef.current;
       if (!map || spots.length === 0 || !scene) return [];
       const width = scene.width;
@@ -278,18 +323,27 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
       );
     }
 
-    /** Шлейфы пыльцы: точки парков в кадре, не больше пяти ближайших к центру. */
-    function projectPollenTrails(): Trail[] {
-      if (!pollenSeason || pollenSpots.length === 0 || !scene) return [];
-      const map = mapRef.current;
+    /** Пыльцевые ленты: парки в кадре, не больше пяти ближайших к центру. */
+    function projectPollenGroups(): Array<{
+      ribbons: WindRibbon[];
+      anchorX: number;
+      anchorY: number;
+    }> {
+      if (!pollenShown || pollenGroups.length === 0 || !scene) return [];
+      const map = currentMap();
       if (!map) return [];
       const width = scene.width;
       const height = scene.height;
-      const projected: Array<{ x: number; y: number; distance: number }> = [];
-      for (const spot of pollenSpots) {
+      const projected: Array<{
+        x: number;
+        y: number;
+        distance: number;
+        group: PollenGroup;
+      }> = [];
+      for (const group of pollenGroups) {
         let point: { x: number; y: number };
         try {
-          point = map.project([spot.lon, spot.lat]);
+          point = map.project([group.lon, group.lat]);
         } catch {
           continue;
         }
@@ -305,37 +359,29 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
           x: point.x,
           y: point.y,
           distance: Math.hypot(point.x - width / 2, point.y - height / 2),
+          group,
         });
       }
-      const nearest = nearestDustSpots(
-        projected,
-        width / 2,
-        height / 2,
-        POLLEN_MAX_SOURCES,
-      );
-      return nearest.map((spot, index) =>
-        pollenTrail({
-          x: spot.x,
-          y: spot.y,
-          windDirectionFrom: directionValue,
-          rand: seededRandom(POLLEN_SEED + index * 89),
-          timeSec,
-        }),
-      );
+      projected.sort((a, b) => a.distance - b.distance);
+      return projected.slice(0, POLLEN_MAX_SOURCES).map((entry) => ({
+        ribbons: [entry.group.ribbon],
+        anchorX: entry.x,
+        anchorY: entry.y,
+      }));
     }
 
     function draw() {
       if (!scene) return;
-      const dots = drawAtmosphereFrame({
+      clearAtmosphere(ctx, scene.width, scene.height);
+      const dots = drawRibbons({
         ctx,
-        width: scene.width,
-        height: scene.height,
-        bearingDeg: scene.bearingDeg,
-        span: scene.span,
-        timeSec,
-        streams: scene.streams,
-        palette,
+        ribbons: scene.ribbons,
         theme,
+        bearingDeg: scene.bearingDeg,
+        anchorX: scene.width / 2,
+        anchorY: scene.height / 2,
+        timeSec,
+        speedPx: scene.speedPx,
         opacity: streamAlpha,
       });
       if (scene.kind === "rain") {
@@ -358,34 +404,39 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
           scene.height,
         );
       }
-      const trails = projectDustTrails();
-      drawTrails(ctx, trails, DUST_COLORS[theme], 1);
 
-      // Пыльца — поверх пыли: у парка и стройки рядом шлейфы независимы.
+      const dustTrails = projectDustTrails();
+      drawTrails(ctx, dustTrails, DUST_COLORS[theme], 1);
+
+      // Пыльца — жёлтые короткие ленты у парков, поверх пыли.
       maybeRefreshPollen();
-      const pollen = projectPollenTrails();
-      if (pollen.length > 0) {
-        drawTrails(ctx, pollen, POLLEN_COLORS[theme], 1);
-      }
+      const pollen = projectPollenGroups();
+      const pollenDots = drawPollenRibbons(
+        ctx,
+        pollen,
+        theme,
+        scene.bearingDeg,
+        timeSec,
+        scene.speedPx,
+        pollenShown ? 1 : 0,
+      );
 
       // Атрибуты меняются только при заметном изменении: не дёргаем DOM кадр.
       if (dots !== drawnDots) {
         drawnDots = dots;
         canvas.dataset.atmosphereDots = String(dots);
       }
-      if (trails.length !== lastDust) {
-        lastDust = trails.length;
-        canvas.dataset.atmosphereDust = String(trails.length);
+      if (dustTrails.length !== lastDust) {
+        lastDust = dustTrails.length;
+        canvas.dataset.atmosphereDust = String(dustTrails.length);
       }
-      let pollenPoints = 0;
-      for (const trail of pollen) pollenPoints += trail.points.length;
       if (pollen.length !== lastPollen) {
         lastPollen = pollen.length;
         canvas.dataset.atmospherePollen = String(pollen.length);
       }
-      if (pollenPoints !== lastPollenPoints) {
-        lastPollenPoints = pollenPoints;
-        canvas.dataset.atmospherePollenPoints = String(pollenPoints);
+      if (pollenDots !== lastPollenPoints) {
+        lastPollenPoints = pollenDots;
+        canvas.dataset.atmospherePollenPoints = String(pollenDots);
       }
       const streamRounded = Math.round(streamAlpha * 100);
       if (streamRounded !== lastStream) {
@@ -394,7 +445,7 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
       }
     }
 
-    /** Размер canvas под экран и новая сцена: струи, осадки, туман. */
+    /** Размер canvas под экран и новая сцена: ленты, осадки, туман. */
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
       const width = Math.max(1, Math.round(window.innerWidth));
@@ -409,19 +460,15 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
 
       const bearingDeg = flightBearingDeg(directionValue);
       const speedPx = streamSpeedPx(windValue);
-      const span = flowSpan(width, height, bearingDeg, streamLengthPx(speedPx));
       const count = streamCount(windValue);
-      const rand = streamRandom(count);
       scene = {
         kind,
-        streams: createStreams({
+        ribbons: createRibbons({
           count,
           width,
           height,
           bearingDeg,
-          speedPx,
-          span,
-          rand,
+          rand: streamRandom(count),
         }),
         rain:
           kind === "rain"
@@ -444,11 +491,15 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
         width,
         height,
         bearingDeg,
-        span,
         speedPx,
       };
+      // Пыльцевые ленты пересобираем под новый размер экрана.
+      for (const key of Object.keys(pollenRibbonCache)) {
+        delete pollenRibbonCache[key];
+      }
+      pollenGroups.length = 0;
       canvas.dataset.atmosphereParticles = String(
-        streamParticleTotal(scene.streams),
+        streamParticleTotal(scene.ribbons),
       );
       canvas.dataset.atmosphereStreams = String(count);
       canvas.dataset.atmosphereSky = kind;
@@ -471,8 +522,6 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
       canvas.dataset.atmospherePollenColor = POLLEN_COLORS[theme];
       canvas.dataset.atmospherePollenSeason = pollenSeason ? "1" : "0";
       canvas.dataset.atmospherePollenMonth = String(month);
-      // Очаги пыльцы — парки из POI-слоя; вне сезона список пуст.
-      refreshPollenSpots();
       if (kind === "rain") {
         canvas.dataset.atmosphereRainSpeed = String(
           Math.round(rainSpeedPx(windValue, 1)),
@@ -507,10 +556,11 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
     function frame(now: number) {
       frameId = 0;
       if (!scene) return;
-      const dt = lastFrameAt ? Math.min(MAX_FRAME_DT, (now - lastFrameAt) / 1000) : 0;
+      const dt = lastFrameAt
+        ? Math.min(MAX_FRAME_DT, (now - lastFrameAt) / 1000)
+        : 0;
       lastFrameAt = now;
       timeSec += dt;
-      advanceStreams(scene.streams, dt, scene.speedPx, scene.span);
       if (scene.kind === "rain") {
         advanceRain(
           scene.rain,
@@ -573,6 +623,7 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
     reducedMotion.addEventListener("change", onReducedMotionChange);
     return () => {
       stop();
+      for (const timer of retryTimers) window.clearTimeout(timer);
       if (attachedMap) {
         attachedMap.off("idle", refreshPollenSpots);
         attachedMap.off("moveend", refreshPollenSpots);
