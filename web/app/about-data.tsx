@@ -15,7 +15,7 @@
 // токены): решение по новому стилю ещё не принято владельцем.
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Badge, Panel } from "./design";
-import { ABOUT_DISCLAIMER, DATA_SOURCES } from "./data-sources";
+import { ABOUT_DISCLAIMER, DATA_SOURCES, POLLEN_DISCLAIMER } from "./data-sources";
 import { factsStore, initialFacts, type FactsStatus } from "./layers/facts-store";
 
 /** «openstreetmap.org/copyright» — ссылка без протокола, читается глазом. */
@@ -169,6 +169,9 @@ export default function AboutData({ onClose }: { onClose: () => void }) {
 
           <p className="border-t border-border/60 pt-2.5 text-11 leading-snug text-ink-2">
             {ABOUT_DISCLAIMER}
+          </p>
+          <p className="text-11 leading-snug text-ink-2">
+            {POLLEN_DISCLAIMER}
           </p>
         </div>
       </Panel>

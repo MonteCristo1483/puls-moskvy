@@ -21,12 +21,34 @@ import {
   snowSpeedPx,
   snowSwayPx,
 } from "../app/atmosphere/precip";
+import {
+  POLLEN_COLORS,
+  POLLEN_MAX_SOURCES,
+  POLLEN_RIBBON_LENGTH_MAX,
+  POLLEN_RIBBON_LENGTH_MIN,
+  createPollenRibbon,
+  isPollenSeason,
+  pollenAlphaProfile,
+  pollenMonth,
+} from "../app/atmosphere/pollen";
+import { nearestSpots } from "../app/atmosphere/trail";
 import { skyState } from "../app/atmosphere/sky";
 import {
-  createStreams,
-  flowSpan,
+  RIBBON_AMPLITUDE_MAX,
+  RIBBON_AMPLITUDE_MIN,
+  RIBBON_DENSITY_MAX,
+  RIBBON_DENSITY_MIN,
+  RIBBON_HALF_WIDTH_MAX,
+  RIBBON_HALF_WIDTH_MIN,
+  RIBBON_PERIODS_MAX,
+  RIBBON_PERIODS_MIN,
+  RIBBON_RADIUS_MAX,
+  RIBBON_RADIUS_MIN,
+  createRibbons,
+  ribbonAlphaProfile,
+  ribbonCurvature,
+  ribbonInflections,
   seededRandom,
-  streamDots,
   streamRandom,
 } from "../app/atmosphere/streams";
 import {
@@ -34,7 +56,6 @@ import {
   WIND_COLOR,
   flightBearingDeg,
   streamCount,
-  streamLengthPx,
   streamSpeedPx,
 } from "../app/atmosphere/wind";
 
@@ -67,6 +88,8 @@ async function mockWeather(
       weather_code: options.code,
     },
   };
+  // Один маршрут на страницу: повторная установка не должна оставлять старый.
+  await page.unroute(API).catch(() => {});
   await page.route(API, (route) =>
     route.fulfill({
       status: 200,
@@ -102,30 +125,121 @@ function angleDiff(a: number, b: number): number {
   return Math.abs(((a - b + 540) % 360) - 180);
 }
 
+/**
+ * Кадр пыльцы в reduce-режиме (детерминированный статичный кадр) — чтобы MAD
+ * мерил пыльцу, а не случайную фазу анимации.
+ */
+async function pollenFrame(
+  page: Page,
+  query: string,
+  requirePollen: boolean,
+): Promise<Buffer> {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.unroute(API).catch(() => {});
+  await mockWeather(page, { code: 0, precipitation: 0 });
+  await page.goto(`./${query}`);
+  await expect(page.locator('[data-atmosphere="1"]')).toBeVisible();
+  await page
+    .waitForFunction(
+      () => {
+        const map = (
+          window as unknown as {
+            __map?: { loaded?: () => boolean; areTilesLoaded?: () => boolean };
+          }
+        ).__map;
+        return Boolean(map && map.loaded?.() && map.areTilesLoaded?.());
+      },
+      { timeout: 25_000 },
+    )
+    .catch(() => {});
+  // Камера — у Патриарших прудов: там в кадре несколько парков, пыльца видна.
+  await page.evaluate(() => {
+    const map = (
+      window as unknown as {
+        __map?: { jumpTo?: (options: unknown) => void };
+      }
+    ).__map;
+    map?.jumpTo?.({ center: [37.5925, 55.7635], zoom: 15.6 });
+  });
+  await page.waitForTimeout(900);
+  await expect(page.locator(".bg-splash")).toHaveCount(0);
+  if (requirePollen) {
+    await expect
+      .poll(() => pollenCount(page), {
+        timeout: 30_000,
+        message: "пыльца появилась у парков",
+      })
+      .toBeGreaterThanOrEqual(1);
+  }
+  await page.waitForTimeout(500);
+  return page.screenshot({ fullPage: false });
+}
+
+/** Жёлтые пиксели кадра: R ≥ 200, G ≥ 150, B ≤ 140 (не белый, не голубой). */
+async function countYellowPixels(page: Page, buffer: Buffer): Promise<number> {
+  return page.evaluate(async (data: string) => {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = reject;
+      element.src = data;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return 0;
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
+    let count = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (
+        pixels[index] >= 200 &&
+        pixels[index + 1] >= 150 &&
+        pixels[index + 2] <= 140
+      ) {
+        count += 1;
+      }
+    }
+    return count;
+  }, `data:image/png;base64,${buffer.toString("base64")}`);
+}
+
+/** Сколько очагов пыльцы на канвасе (атрибут слоя). */
+function pollenCount(page: Page): Promise<number> {
+  return page.evaluate(() =>
+    Number(
+      document
+        .querySelector('[data-atmosphere="1"]')
+        ?.getAttribute("data-atmosphere-pollen") ?? 0,
+    ),
+  );
+}
+
 function streamScene() {
   const width = 390;
   const height = 844;
-  const windMs = 3;
   const bearing = flightBearingDeg(210); // 30°
-  const count = streamCount(windMs); // 3
-  const speedPx = streamSpeedPx(windMs);
-  const span = flowSpan(width, height, bearing, streamLengthPx(speedPx));
-  const streams = createStreams({
+  const count = streamCount(3); // 3 ленты
+  const ribbons = createRibbons({
     count,
     width,
     height,
     bearingDeg: bearing,
-    speedPx,
-    span,
     rand: streamRandom(count),
   });
-  return { width, height, bearing, count, speedPx, span, streams };
+  return { width, height, bearing, count, ribbons };
 }
 
-async function openAtmosphere(page: Page, options: MockWeather = {}) {
+async function openAtmosphere(
+  page: Page,
+  options: MockWeather = {},
+  query = "",
+) {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockWeather(page, options);
-  await page.goto("./");
+  await page.goto(`./${query}`);
   const canvas = page.locator('[data-atmosphere="1"]');
   await expect(canvas).toBeVisible();
   await expect
@@ -335,91 +449,50 @@ test("Атмосфера: палитра — лазурная днём, холо
   }
 });
 
-test("Атмосфера: струи — узкие нитки во весь экран, центры не сливаются", () => {
-  const { bearing, streams, span } = streamScene();
-  const rad = (bearing * Math.PI) / 180;
-  const dirX = Math.sin(rad);
-  const dirY = -Math.cos(rad);
-  const perpX = Math.cos(rad);
-  const perpY = Math.sin(rad);
-  const alongExtent =
-    Math.abs(390 * dirX) + Math.abs(844 * dirY); // 926
-  const center = 2500; // большой виртуальный холст: без обрезки кадром
-  const crossCenters: number[] = [];
-  let total = 0;
-
-  for (const stream of streams) {
-    total += stream.particles.length;
-    const dots = streamDots(stream, bearing, 5000, 5000, span, 0);
-    const across = dots.map(
-      (dot) => perpX * (dot.x - center) + perpY * (dot.y - center),
-    );
-    const along = dots.map(
-      (dot) => dirX * (dot.x - center) + dirY * (dot.y - center),
-    );
-    const acrossCenter =
-      across.reduce((sum, value) => sum + value, 0) / across.length;
-    crossCenters.push(acrossCenter);
-
-    // Узость меряем относительно изогнутой оси: дуга не считается «шириной».
-    const deviations = dots
-      .filter((dot) => dot.stray === 0)
-      .map((dot) => {
-        const acrossAt = perpX * (dot.x - center) + perpY * (dot.y - center);
-        const axis =
-          stream.offset + stream.curve * Math.sin(Math.PI * dot.heat);
-        return Math.abs(acrossAt - axis);
-      });
-    expect(Math.max(...deviations)).toBeLessThanOrEqual(20);
-
-    // Длина: вдоль ветра разброс не короче 55 % экрана.
-    expect(Math.max(...along) - Math.min(...along)).toBeGreaterThanOrEqual(
-      0.55 * alongExtent,
-    );
+test("Ленты ветра: S-кривая, длина ≥0,6 диагонали, ≥2 перегиба", () => {
+  const { width, height, ribbons } = streamScene();
+  const diagonal = Math.hypot(width, height);
+  expect(ribbons.length).toBeGreaterThanOrEqual(2);
+  expect(ribbons.length).toBeLessThanOrEqual(4);
+  let maxCurvature = 0;
+  for (const ribbon of ribbons) {
+    expect(ribbon.length).toBeGreaterThanOrEqual(0.6 * diagonal);
+    expect(ribbon.amplitude).toBeGreaterThanOrEqual(RIBBON_AMPLITUDE_MIN);
+    expect(ribbon.amplitude).toBeLessThanOrEqual(RIBBON_AMPLITUDE_MAX);
+    expect(ribbon.periods).toBeGreaterThanOrEqual(RIBBON_PERIODS_MIN);
+    expect(ribbon.periods).toBeLessThanOrEqual(RIBBON_PERIODS_MAX);
+    maxCurvature = Math.max(maxCurvature, ribbonCurvature(ribbon));
+    // S, а не дуга: знак кривизны меняется не меньше двух раз.
+    expect(ribbonInflections(ribbon)).toBeGreaterThanOrEqual(2);
   }
-
-  expect(total).toBeGreaterThanOrEqual(300);
-  expect(streams.length).toBeGreaterThanOrEqual(2);
-  expect(streams.length).toBeLessThanOrEqual(4);
-  for (let index = 1; index < crossCenters.length; index += 1) {
-    expect(
-      Math.abs(crossCenters[index] - crossCenters[index - 1]),
-    ).toBeGreaterThanOrEqual(60);
-  }
+  // Хотя бы одна лента отклоняется от прямой на 30 px и больше.
+  expect(maxCurvature).toBeGreaterThanOrEqual(30);
 });
 
-test("Атмосфера: форма струи — дуга 6–14 px, неровный шаг, редкие выбросы", () => {
-  const { streams } = streamScene();
-  for (const stream of streams) {
-    // Дуга: собственная амплитуда и знак у каждой струи.
-    expect(Math.abs(stream.curve)).toBeGreaterThanOrEqual(6);
-    expect(Math.abs(stream.curve)).toBeLessThanOrEqual(14);
-
-    // Шаг вдоль следа неровный: коэффициент вариации промежутков ≥ 20 %.
-    const us = stream.particles.map((particle) => particle.u).sort((a, b) => a - b);
-    const gaps: number[] = [];
-    for (let index = 1; index < us.length; index += 1) {
-      gaps.push(us[index] - us[index - 1]);
+test("Ленты: ширина ≤22 px, 180–260 точек, радиусы 0,8–2,6, профиль монотонен", () => {
+  const { ribbons } = streamScene();
+  for (const ribbon of ribbons) {
+    expect(ribbon.halfWidth).toBeGreaterThanOrEqual(RIBBON_HALF_WIDTH_MIN);
+    expect(ribbon.halfWidth).toBeLessThanOrEqual(RIBBON_HALF_WIDTH_MAX);
+    expect(ribbon.particles.length).toBeGreaterThanOrEqual(RIBBON_DENSITY_MIN);
+    expect(ribbon.particles.length).toBeLessThanOrEqual(RIBBON_DENSITY_MAX);
+    let outside = 0;
+    for (const particle of ribbon.particles) {
+      expect(particle.radius).toBeGreaterThanOrEqual(RIBBON_RADIUS_MIN);
+      expect(particle.radius).toBeLessThanOrEqual(RIBBON_RADIUS_MAX);
+      if (Math.abs(particle.cross) * ribbon.halfWidth > 22) outside += 1;
     }
-    const mean = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
-    const variance =
-      gaps.reduce((sum, gap) => sum + (gap - mean) ** 2, 0) / gaps.length;
-    expect(Math.sqrt(variance) / mean).toBeGreaterThanOrEqual(0.2);
-
-    // Радиусы 0,8–2,6 px; изредка точки уходят с оси на 1–6 px.
-    let stray = 0;
-    for (const particle of stream.particles) {
-      expect(particle.radius).toBeGreaterThanOrEqual(0.8);
-      expect(particle.radius).toBeLessThanOrEqual(2.6);
-      if (particle.stray !== 0) {
-        stray += 1;
-        expect(Math.abs(particle.stray)).toBeLessThanOrEqual(6);
-      }
-    }
-    const strayShare = stray / stream.particles.length;
-    expect(strayShare).toBeGreaterThanOrEqual(0.03);
-    expect(strayShare).toBeLessThanOrEqual(0.12);
+    // 95 % частиц — в полосе ≤ 22 px от осевой.
+    expect(outside / ribbon.particles.length).toBeLessThanOrEqual(0.05);
   }
+  // Профиль альфы спрайта ленты монотонно убывает к краю (6 замеров).
+  const fractions = [0, 0.2, 0.4, 0.6, 0.8, 1];
+  const alphas = fractions.map((fraction) => ribbonAlphaProfile(fraction));
+  for (let index = 1; index < alphas.length; index += 1) {
+    expect(alphas[index]).toBeLessThanOrEqual(alphas[index - 1] + 0.01);
+  }
+  expect(alphas[0]).toBeGreaterThanOrEqual(0.9);
+  expect(alphas[alphas.length - 1]).toBeLessThanOrEqual(0.01);
 });
 
 test("Небо: код WMO и температура дают clear / rain / snow / fog", () => {
@@ -536,6 +609,48 @@ test("Пыль: ≤6 очагов, шлейф по ветру, цвет #ff6b52"
   expect(angleDiff(screenAngle(dx, dy), bearing)).toBeLessThanOrEqual(10);
   expect(DUST_COLORS.light).toBe("#ff6b52");
   expect(DUST_COLORS.dark).toBe("#e8604a");
+});
+
+test("Пыльца: сезон апрель–сентябрь, оверрайд месяца для проверок", () => {
+  expect(isPollenSeason(3)).toBe(false);
+  expect(isPollenSeason(4)).toBe(true);
+  expect(isPollenSeason(9)).toBe(true);
+  expect(isPollenSeason(10)).toBe(false);
+  expect(pollenMonth("?month=7")).toBe(7);
+  const real = pollenMonth("");
+  expect(real).toBeGreaterThanOrEqual(1);
+  expect(real).toBeLessThanOrEqual(12);
+  // Некорректный оверрайд не ломает сезон: берётся реальный месяц.
+  expect(pollenMonth("?month=13")).toBe(real);
+});
+
+test("Пыльца: короткая лента 0,4–0,7 диагонали, жёлтая, профиль монотонен", () => {
+  const diagonal = Math.hypot(390, 844);
+  const ribbon = createPollenRibbon({ diagonal, rand: seededRandom(77) });
+  const share = ribbon.length / diagonal;
+  expect(share).toBeGreaterThanOrEqual(POLLEN_RIBBON_LENGTH_MIN);
+  expect(share).toBeLessThanOrEqual(POLLEN_RIBBON_LENGTH_MAX);
+  // Та же геометрия, что у ветра: S-кривая и ядро/ореол.
+  expect(ribbon.particles.length).toBeGreaterThanOrEqual(140);
+  expect(ribbon.particles.length).toBeLessThanOrEqual(190);
+  expect(POLLEN_COLORS.light).toBe("#ffd166");
+  expect(POLLEN_COLORS.dark).toBe("#e8b84f");
+  // Профиль альфы спрайта пыльцы монотонно убывает к краю (6 замеров).
+  const fractions = [0, 0.2, 0.4, 0.6, 0.8, 1];
+  const alphas = fractions.map((fraction) => pollenAlphaProfile(fraction));
+  for (let index = 1; index < alphas.length; index += 1) {
+    expect(alphas[index]).toBeLessThanOrEqual(alphas[index - 1] + 0.01);
+  }
+  expect(alphas[0]).toBeGreaterThanOrEqual(0.9);
+  expect(alphas[alphas.length - 1]).toBeLessThanOrEqual(0.01);
+});
+
+test("Пыльца: не больше пяти очагов в кадре", () => {
+  const spots = Array.from({ length: 12 }, (_, index) => ({
+    x: index * 60,
+    y: 400,
+  }));
+  expect(nearestSpots(spots, 360, 400, POLLEN_MAX_SOURCES)).toHaveLength(5);
 });
 
 test.describe("Атмосфера: поток частиц на карте", () => {
@@ -716,6 +831,114 @@ test.describe("Атмосфера: поток частиц на карте", () 
     const stats = await frameDiff(page, clear, rain);
     console.log(`MAD rain ${JSON.stringify(stats)}`);
     expect(stats.mad).toBeGreaterThanOrEqual(6);
+  });
+
+  test("пыльца: ?month=7 — 1–5 очагов, жёлтые ленты, цвет #ffd166", async ({
+    page,
+  }) => {
+    const canvas = await openAtmosphere(
+      page,
+      { code: 0, precipitation: 0 },
+      "?month=7&theme=light",
+    );
+    await expect(canvas).toHaveAttribute("data-atmosphere-pollen-season", "1");
+    await expect
+      .poll(() => pollenCount(page), {
+        timeout: 30_000,
+        message: "пыльца появилась у парков",
+      })
+      .toBeGreaterThanOrEqual(1);
+    const count = Number(
+      await canvas.getAttribute("data-atmosphere-pollen"),
+    );
+    expect(count).toBeLessThanOrEqual(5);
+    const points = Number(
+      await canvas.getAttribute("data-atmosphere-pollen-points"),
+    );
+    expect(points / count).toBeGreaterThanOrEqual(50);
+    expect(points / count).toBeLessThanOrEqual(200);
+    expect(await canvas.getAttribute("data-atmosphere-pollen-color")).toBe(
+      "#ffd166",
+    );
+  });
+
+  test("пыльца: ?month=11 — частиц нет, дождь работает", async ({ page }) => {
+    const canvas = await openAtmosphere(
+      page,
+      { code: 61, precipitation: 0.4 },
+      "?month=11&theme=light",
+    );
+    await expect(canvas).toHaveAttribute("data-atmosphere-pollen-season", "0");
+    expect(await pollenCount(page)).toBe(0);
+    expect(
+      Number(await canvas.getAttribute("data-atmosphere-precip")),
+    ).toBeGreaterThanOrEqual(250);
+  });
+
+  test("пыльца: границы сезона — 4 и 9 есть, 3 и 10 нет", async ({ page }) => {
+    for (const month of [4, 9]) {
+      const canvas = await openAtmosphere(
+        page,
+        { code: 0, precipitation: 0 },
+        `?month=${month}&theme=light`,
+      );
+      await expect(canvas).toHaveAttribute(
+        "data-atmosphere-pollen-season",
+        "1",
+      );
+      await expect
+        .poll(() => pollenCount(page), {
+          timeout: 30_000,
+          message: `пыльца в месяце ${month}`,
+        })
+        .toBeGreaterThanOrEqual(1);
+    }
+    for (const month of [3, 10]) {
+      const canvas = await openAtmosphere(
+        page,
+        { code: 0, precipitation: 0 },
+        `?month=${month}&theme=light`,
+      );
+      await expect(canvas).toHaveAttribute(
+        "data-atmosphere-pollen-season",
+        "0",
+      );
+      expect(await pollenCount(page)).toBe(0);
+    }
+  });
+
+  test("кадр: пыльца видна — жёлтых пикселей ≥150, MAD ≥2", async ({
+    page,
+  }) => {
+    const withPollen = await pollenFrame(
+      page,
+      "?month=7&theme=light",
+      true,
+    );
+    const yellow = await countYellowPixels(page, withPollen);
+    // «Кадр без пыльцы» при той же камере и погоде — только оверрайд.
+    const withoutPollen = await pollenFrame(
+      page,
+      "?month=7&pollen=0&theme=light",
+      false,
+    );
+    expect(await pollenCount(page)).toBe(0);
+    const stats = await frameDiff(page, withoutPollen, withPollen);
+    console.log(`POLLEN yellow ${yellow} ${JSON.stringify(stats)}`);
+    expect(yellow).toBeGreaterThanOrEqual(150);
+    // MAD по зоне карты — как у fog/snow/rain в этом же файле.
+    expect(stats.mad).toBeGreaterThanOrEqual(2);
+  });
+
+  test("«О данных»: пыльца помечена как приближение", async ({ page }) => {
+    await mockWeather(page, { code: 0 });
+    await page.goto("./");
+    await page.locator("[data-attribution-plate]").click();
+    const dialog = page.locator("[data-about-data]");
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("Пыльца");
+    await expect(dialog).toContainText("приближение");
+    await expect(dialog).toContainText("OpenStreetMap");
   });
 
   test("чип «Погода и ветер» выключает поток частиц вместе с плашкой", async ({

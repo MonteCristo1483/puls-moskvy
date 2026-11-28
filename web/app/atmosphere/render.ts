@@ -1,7 +1,11 @@
-// Рисование потока частиц на canvas 2D. Отдельно от геометрии: здесь только
+// Рисование атмосферы на canvas 2D. Отдельно от геометрии: здесь только
 // canvas-состояние и кисти, никакой React-логики.
 import type { Theme } from "../theme";
-import type { DustTrail } from "./dust";
+import {
+  POLLEN_COLORS,
+  POLLEN_SPRITE_RADIUS_SCALE,
+  pollenSpriteStops,
+} from "./pollen";
 import {
   flightVector,
   snowSwayPx,
@@ -12,22 +16,16 @@ import {
   type SnowBucket,
   type SnowFlake,
 } from "./precip";
-import { streamDots, type WindStream } from "./streams";
 import { FOG_VEIL_ALPHA } from "./sky";
-import type { AtmospherePalette } from "./wind";
+import {
+  RIBBON_SPRITE_STOPS,
+  ribbonAxis,
+  ribbonDots,
+  type WindRibbon,
+} from "./streams";
+import type { Trail } from "./trail";
 
 const TAU = Math.PI * 2;
-/** Радиус мягкого свечения относительно ядра точки. */
-const GLOW_SCALE = 2.2;
-/** Постоянная альфа свечения: гало, а не второй яркий слой. */
-const GLOW_ALPHA = 0.1;
-/** Ядро: от 0,55 на хвосте до 0,95 у головы — точка читается на карте. */
-const CORE_ALPHA_MIN = 0.55;
-const CORE_ALPHA_MAX = 0.95;
-/** Голова кометы крупнее остальных точек — у потока видно направление. */
-const HEAD_SCALE = 1.6;
-/** Ступени альфы ядра: заливаем пачками, а не по одной точке. */
-const CORE_BUCKETS = 8;
 
 function rgba(hex: string, alpha: number): string {
   const value = hex.replace("#", "");
@@ -37,108 +35,218 @@ function rgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export type DrawFrameOptions = {
+/** Кадр всегда начинается с очистки: один canvas на все слои атмосферы. */
+export function clearAtmosphere(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+): void {
+  ctx.clearRect(0, 0, width, height);
+}
+
+// ── Ленты ветра ──────────────────────────────────────────────────────────
+
+/** Размер битмапа спрайта ленты: рисуем масштабом, без потери мягкости. */
+const RIBBON_SPRITE_PX = 48;
+const ribbonSpriteCache: Record<string, HTMLCanvasElement | null> = {};
+
+/** Спрайт точки ленты: светлое ядро, голубой ореол, прозрачный край. */
+function ribbonSprite(theme: Theme): HTMLCanvasElement | null {
+  const cached = ribbonSpriteCache[theme];
+  if (cached) return cached;
+  const size = RIBBON_SPRITE_PX;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const gradient = ctx.createRadialGradient(
+    size / 2,
+    size / 2,
+    0,
+    size / 2,
+    size / 2,
+    size / 2,
+  );
+  for (const stop of RIBBON_SPRITE_STOPS[theme]) {
+    gradient.addColorStop(stop.at, `rgba(${stop.color},${stop.alpha})`);
+  }
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  ribbonSpriteCache[theme] = canvas;
+  return canvas;
+}
+
+/** Во сколько раз спрайт точки шире ядра: 2,2 — ореол вокруг ленты. */
+const RIBBON_HALO_SCALE = 2.2;
+/** Цвет ядра и ореола ленты ветра по теме. */
+const RIBBON_CORE: Record<Theme, string> = {
+  light: "#e8f7ff",
+  dark: "#d8eeff",
+};
+const RIBBON_HALO: Record<Theme, string> = {
+  light: "#7fd3ff",
+  dark: "#699ed3",
+};
+/** Цвет ядра и ореола пыльцевой ленты по теме. */
+const POLLEN_CORE: Record<Theme, string> = {
+  light: "#ffe9a8",
+  dark: "#f0cf7c",
+};
+/** Доля длины у концов, где полоса гаснет. */
+const BAND_TAPER = 0.12;
+
+type BandGeometry = {
+  path: Path2D;
+  start: { x: number; y: number };
+  end: { x: number; y: number };
+};
+
+/** Осевая линия ленты как Path2D: по ней рисуем ядро и ореол. */
+function ribbonBandPath(
+  ribbon: WindRibbon,
+  bearingDeg: number,
+  anchorX: number,
+  anchorY: number,
+  timeSec: number,
+): BandGeometry {
+  const rad = (bearingDeg * Math.PI) / 180;
+  const dirX = Math.sin(rad);
+  const dirY = -Math.cos(rad);
+  const perpX = Math.cos(rad);
+  const perpY = Math.sin(rad);
+  const steps = 48;
+  const path = new Path2D();
+  let start = { x: anchorX, y: anchorY };
+  let end = { x: anchorX, y: anchorY };
+  for (let index = 0; index <= steps; index += 1) {
+    const u = index / steps;
+    const along = (u - 0.5) * ribbon.length;
+    const lateral = ribbon.offset + ribbonAxis(ribbon, u, timeSec);
+    const x = anchorX + dirX * along + perpX * lateral;
+    const y = anchorY + dirY * along + perpY * lateral;
+    if (index === 0) {
+      start = { x, y };
+      path.moveTo(x, y);
+    } else {
+      path.lineTo(x, y);
+    }
+    end = { x, y };
+  }
+  return { path, start, end };
+}
+
+/**
+ * Полоса ленты: мягкий ореол ×2,2 и светлое ядро. Оба штриха гаснут к концам
+ * по градиенту вдоль ветра — лента растворяется в воздухе, а не обрывается.
+ */
+function strokeBand(
+  ctx: CanvasRenderingContext2D,
+  ribbon: WindRibbon,
+  band: BandGeometry,
+  coreColor: string,
+  haloColor: string,
+  opacity: number,
+): void {
+  const gradient = (
+    color: string,
+    alpha: number,
+  ): CanvasGradient => {
+    const value = ctx.createLinearGradient(
+      band.start.x,
+      band.start.y,
+      band.end.x,
+      band.end.y,
+    );
+    value.addColorStop(0, rgba(color, 0));
+    value.addColorStop(BAND_TAPER, rgba(color, alpha));
+    value.addColorStop(1 - BAND_TAPER, rgba(color, alpha));
+    value.addColorStop(1, rgba(color, 0));
+    return value;
+  };
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  // Ореол
+  ctx.strokeStyle = gradient(haloColor, ribbon.haloAlpha * opacity);
+  ctx.lineWidth = ribbon.halfWidth * 2 * RIBBON_HALO_SCALE;
+  ctx.stroke(band.path);
+  // Ядро
+  ctx.strokeStyle = gradient(coreColor, ribbon.coreAlpha * opacity);
+  ctx.lineWidth = ribbon.halfWidth * 2;
+  ctx.stroke(band.path);
+}
+
+export type DrawRibbonsOptions = {
   ctx: CanvasRenderingContext2D;
-  width: number;
-  height: number;
-  /** Направление полёта, градусы. */
-  bearingDeg: number;
-  /** Длина пути через экран, px (фаза заворота). */
-  span: number;
-  /** Время анимации, с. */
-  timeSec: number;
-  streams: readonly WindStream[];
-  palette: AtmospherePalette;
+  ribbons: readonly WindRibbon[];
   theme: Theme;
-  /** Прозрачность струй 0…1: осадки/туман гасят их без рывка. */
-  opacity?: number;
+  bearingDeg: number;
+  /** Точка привязки: центр экрана для ветра, очаг парка для пыльцы. */
+  anchorX: number;
+  anchorY: number;
+  timeSec: number;
+  speedPx: number;
+  /** Прозрачность группы 0…1 (переходы неба). */
+  opacity: number;
 };
 
 /**
- * Кадр потока. Возвращает число точек, попавших на экран: по нему компонент
- * пишет `data-atmosphere-dots` (и тесты видят, что частицы действительно есть).
- *
- * На каждую точку — два круга: мягкое свечение (радиус ×2,2, альфа 0,10) и
- * ядро (альфа 0,55–0,95, ярче к голове). Вместе они читаются на светлой
- * пастельной карте, не превращаясь в яркие «лампочки».
+ * Ленты: точки едут вдоль S-кривой, у каждой — спрайт ядро+ореол. Концы
+ * ленты гаснут по smoothstep, поэтому лента «растворяется» в воздухе.
+ * Возвращает число нарисованных точек.
  */
-export function drawAtmosphereFrame(options: DrawFrameOptions): number {
+export function drawRibbons(options: DrawRibbonsOptions): number {
   const {
     ctx,
-    width,
-    height,
-    bearingDeg,
-    span,
-    timeSec,
-    streams,
-    palette,
+    ribbons,
     theme,
-    opacity = 1,
+    bearingDeg,
+    anchorX,
+    anchorY,
+    timeSec,
+    speedPx,
+    opacity,
   } = options;
-  // Кадр всегда начинается с очистки: даже при нулевой прозрачности струй
-  // поверх лягут осадки/туман, а старые точки не должны остаться.
-  ctx.clearRect(0, 0, width, height);
-  if (opacity <= 0.01) return 0;
-  // Ночь — аддитивное свечение (частицы «светятся»); день — обычное
-  // смешивание: на светлой карте additive выбеливает лазурь в белое.
-  ctx.globalCompositeOperation = theme === "dark" ? "lighter" : "source-over";
-  ctx.fillStyle = palette.wind;
+  if (opacity <= 0.01 || ribbons.length === 0) return 0;
+  const sprite = ribbonSprite(theme);
+  if (!sprite) return 0;
   let drawn = 0;
-
-  for (const stream of streams) {
-    const dots = streamDots(stream, bearingDeg, width, height, span, timeSec);
-    drawn += dots.length;
-    if (dots.length === 0) continue;
-
-    // Свечение — одной пачкой на струю: альфа постоянная, поэтому путь
-    // собираем целиком и заливаем один раз.
-    ctx.globalAlpha = GLOW_ALPHA * opacity;
-    ctx.beginPath();
+  for (const ribbon of ribbons) {
+    const band = ribbonBandPath(
+      ribbon,
+      bearingDeg,
+      anchorX,
+      anchorY,
+      timeSec,
+    );
+    strokeBand(
+      ctx,
+      ribbon,
+      band,
+      RIBBON_CORE[theme],
+      RIBBON_HALO[theme],
+      opacity,
+    );
+    const dots = ribbonDots(ribbon, {
+      bearingDeg,
+      anchorX,
+      anchorY,
+      timeSec,
+      speedPx,
+    });
     for (const dot of dots) {
-      const radius = dot.radius * GLOW_SCALE;
-      ctx.moveTo(dot.x + radius, dot.y);
-      ctx.arc(dot.x, dot.y, radius, 0, TAU);
+      const halo = dot.radius * RIBBON_HALO_SCALE;
+      const size = halo * 2;
+      ctx.globalAlpha = dot.alpha * opacity;
+      ctx.drawImage(sprite, dot.x - halo, dot.y - halo, size, size);
+      drawn += 1;
     }
-    ctx.fill();
-
-    // Ядро: альфа растёт к голове. Восемь ступеней — градиент сохраняется, а
-    // заливка идёт пачками: на светлой карте точек много, по одной дорого.
-    let head = dots[0];
-    for (const dot of dots) {
-      if (dot.heat > head.heat) head = dot;
-    }
-    for (let bucket = 0; bucket < CORE_BUCKETS; bucket += 1) {
-      ctx.globalAlpha =
-        (CORE_ALPHA_MIN +
-          (CORE_ALPHA_MAX - CORE_ALPHA_MIN) *
-            ((bucket + 0.5) / CORE_BUCKETS)) *
-        opacity;
-      ctx.beginPath();
-      let hasPoints = false;
-      for (const dot of dots) {
-        const index = Math.min(
-          CORE_BUCKETS - 1,
-          Math.floor(dot.heat * CORE_BUCKETS),
-        );
-        if (index !== bucket) continue;
-        hasPoints = true;
-        ctx.moveTo(dot.x + dot.radius, dot.y);
-        ctx.arc(dot.x, dot.y, dot.radius, 0, TAU);
-      }
-      if (hasPoints) ctx.fill();
-    }
-
-    // Голова кометы — крупнее и с максимальной альфой.
-    ctx.globalAlpha = CORE_ALPHA_MAX * opacity;
-    ctx.beginPath();
-    ctx.arc(head.x, head.y, head.radius * HEAD_SCALE, 0, TAU);
-    ctx.fill();
   }
-
   ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = "source-over";
   return drawn;
 }
+
+// ── Дождь ────────────────────────────────────────────────────────────────
 
 /**
  * Дождь: штрихи строго вдоль вектора ветра. Хвост штриха смотрит против
@@ -166,8 +274,8 @@ export function drawRain(
     ctx.beginPath();
     let hasDrops = false;
     for (const drop of drops) {
-      // drop.alpha лежит в 0,25…0,7 — нормируем в 0…1 для ступени.
-      const level = Math.min(0.999, Math.max(0, (drop.alpha - 0.25) / 0.45));
+      // drop.alpha лежит в 0,3…0,75 — нормируем в 0…1 для ступени.
+      const level = Math.min(0.999, Math.max(0, (drop.alpha - 0.3) / 0.45));
       if (Math.floor(level * buckets) !== bucket) continue;
       hasDrops = true;
       ctx.moveTo(drop.x, drop.y);
@@ -177,6 +285,8 @@ export function drawRain(
   }
   ctx.globalAlpha = 1;
 }
+
+// ── Снег ─────────────────────────────────────────────────────────────────
 
 /** Снег: спрайт с радиальным градиентом, без второго круга и без кольца. */
 export function drawSnow(
@@ -237,6 +347,8 @@ function snowSprite(bucket: SnowBucket): HTMLCanvasElement | null {
   return canvas;
 }
 
+// ── Туман ────────────────────────────────────────────────────────────────
+
 /**
  * Туман: общая вуаль снизу вверх (альфа ≤ 0,12) плюс крупные мягкие клочья.
  * Карта остаётся различимой — это видимость, а не белая заливка.
@@ -278,10 +390,12 @@ export function drawFog(
   }
 }
 
-/** Пыль: красные точки шлейфа возле очага стройки. */
-export function drawDust(
+// ── Шлейфы (пыль) ────────────────────────────────────────────────────────
+
+/** Шлейф частиц пыли: точки с угасанием к концу. */
+export function drawTrails(
   ctx: CanvasRenderingContext2D,
-  trails: readonly DustTrail[],
+  trails: readonly Trail[],
   color: string,
   opacity: number,
 ): void {
@@ -296,4 +410,90 @@ export function drawDust(
     }
   }
   ctx.globalAlpha = 1;
+}
+
+// ── Пыльца ───────────────────────────────────────────────────────────────
+
+/** Спрайт пыльцы: один мягкий градиент на тему, без дуг и кольца. */
+const pollenSpriteCache: Record<string, HTMLCanvasElement | null> = {};
+
+function pollenSprite(theme: Theme): HTMLCanvasElement | null {
+  const cached = pollenSpriteCache[theme];
+  if (cached) return cached;
+  const size = 48;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const gradient = ctx.createRadialGradient(
+    size / 2,
+    size / 2,
+    0,
+    size / 2,
+    size / 2,
+    size / 2,
+  );
+  for (const stop of pollenSpriteStops(theme)) {
+    gradient.addColorStop(stop.at, `rgba(${stop.color},${stop.alpha})`);
+  }
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  pollenSpriteCache[theme] = canvas;
+  return canvas;
+}
+
+/** Пыльца: жёлтые короткие ленты у парков (общие правила ядро/ореол). */
+export function drawPollenRibbons(
+  ctx: CanvasRenderingContext2D,
+  groups: ReadonlyArray<{
+    ribbons: readonly WindRibbon[];
+    anchorX: number;
+    anchorY: number;
+  }>,
+  theme: Theme,
+  bearingDeg: number,
+  timeSec: number,
+  speedPx: number,
+  opacity: number,
+): number {
+  if (opacity <= 0.01 || groups.length === 0) return 0;
+  const sprite = pollenSprite(theme);
+  if (!sprite) return 0;
+  let drawn = 0;
+  for (const group of groups) {
+    for (const ribbon of group.ribbons) {
+      const band = ribbonBandPath(
+        ribbon,
+        bearingDeg,
+        group.anchorX,
+        group.anchorY,
+        timeSec,
+      );
+      strokeBand(
+        ctx,
+        ribbon,
+        band,
+        POLLEN_CORE[theme],
+        POLLEN_COLORS[theme],
+        opacity,
+      );
+      const dots = ribbonDots(ribbon, {
+        bearingDeg,
+        anchorX: group.anchorX,
+        anchorY: group.anchorY,
+        timeSec,
+        speedPx,
+      });
+      for (const dot of dots) {
+        const halo = dot.radius * POLLEN_SPRITE_RADIUS_SCALE;
+        const size = halo * 2;
+        ctx.globalAlpha = dot.alpha * opacity;
+        ctx.drawImage(sprite, dot.x - halo, dot.y - halo, size, size);
+        drawn += 1;
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+  return drawn;
 }
