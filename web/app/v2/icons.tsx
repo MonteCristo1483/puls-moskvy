@@ -17,6 +17,13 @@ export type V2IconKey =
 /** Поле плашки: кислотное, чёрное, красное, бумажное (+ стальное для данных). */
 export type V2Field = "acid" | "ink" | "danger" | "paper" | "steel";
 
+/**
+ * Те же силуэты, но путями — для канваса (плашки POI на карте, см.
+ * app/v2/map/plates.ts). Второго набора иконок в языке быть не должно:
+ * карта рисует ровно то, что показывает плита.
+ */
+export const V2_ICON_PATHS: Record<V2IconKey, string> = ICON_PATHS;
+
 export function V2Glyph({
   name,
   size = 30,
