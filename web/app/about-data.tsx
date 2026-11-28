@@ -17,6 +17,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Badge, Panel } from "./design";
 import { ABOUT_DISCLAIMER, DATA_SOURCES, POLLEN_DISCLAIMER } from "./data-sources";
 import { factsStore, initialFacts, type FactsStatus } from "./layers/facts-store";
+import ServiceIcon from "./service-icon";
 
 /** «openstreetmap.org/copyright» — ссылка без протокола, читается глазом. */
 function linkLabel(url: string): string {
@@ -118,14 +119,7 @@ export default function AboutData({ onClose }: { onClose: () => void }) {
               aria-label="Закрыть"
               className="rounded-pill p-0.5 text-ink-2 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
             >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-                <path
-                  d="M1 1l12 12M13 1L1 13"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                />
-              </svg>
+              <ServiceIcon name="close" size={14} stroke={1.8} />
             </button>
           </div>
 

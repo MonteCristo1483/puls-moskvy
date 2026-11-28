@@ -1,17 +1,8 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import ServiceIcon from "../service-icon";
 
 function CheckIcon() {
-  return (
-    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden>
-      <path
-        d="M2 6.3 4.7 9 10 3.2"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+  return <ServiceIcon name="check" size={11} stroke={1.83} />;
 }
 
 /** Общий материал чипа: пилюля со тенью и блюром, размеры как до F2. */

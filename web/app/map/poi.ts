@@ -1,6 +1,7 @@
 import * as maplibregl from "maplibre-gl";
-import { ICON_PATHS } from "../icons";
+import { SERVICE_PATHS } from "../icons";
 import type { IconKey } from "../icons";
+import { POI_CIRCLE, POI_PIXEL_RATIO, drawPoiGlyph } from "./poi-icon";
 import type { Visibility } from "../layers-panel";
 import type { Theme } from "../theme";
 import { MAP_THEMES } from "./palette";
@@ -22,7 +23,9 @@ export const POI_LABELS: Record<string, string> = {
 };
 
 function poiColor(type: string, p: Palette): string {
-  return type === "subway_entrance" || type === "rail_platform" ? p.poiMetro : p.poiGreen;
+  return type === "subway_entrance" || type === "rail_platform"
+    ? p.poiPinMetro
+    : p.poiPinGreen;
 }
 
 // POI type -> ключ бонуса в breakdown
@@ -83,7 +86,7 @@ export const POI_TO_ICON: Record<string, IconKey> = {
 // Отдельного sprite-сервера нет, поэтому капля и пилюля рисуются на canvas.
 const PIN_PATH =
   "M12 1.5C7.3 1.5 3.5 5.3 3.5 10c0 5.6 8.5 12.6 8.5 12.6S20.5 15.6 20.5 10c0-4.7-3.8-8.5-8.5-8.5z";
-export const POI_PIXEL_RATIO = 2;
+export { POI_PIXEL_RATIO };
 // Все оверлеи (зоны, POI, деревья) — один векторный PMTiles-источник.
 export const OVERLAYS_SOURCE = "overlays";
 export const POI_LABEL_SOURCE = "poiLabels";
@@ -138,20 +141,11 @@ export function makePoiIconImage(type: string, theme: Theme): ImageData {
   ctx.lineWidth = 1.4;
   ctx.stroke(pin);
   ctx.beginPath();
-  ctx.arc(12, 10, 5.2, 0, Math.PI * 2);
+  ctx.arc(POI_CIRCLE.x, POI_CIRCLE.y, POI_CIRCLE.r, 0, Math.PI * 2);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
-  // Иконка рисуется в 24×24 — сжимаем в белый круг капли.
-  ctx.save();
-  ctx.translate(12, 10);
-  ctx.scale(0.4, 0.4);
-  ctx.translate(-12, -12);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.stroke(new Path2D(ICON_PATHS[icon]));
-  ctx.restore();
+  // D2: один оптический размер для всех категорий — геометрия в poi-icon.ts.
+  drawPoiGlyph(ctx, icon, color);
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
@@ -241,12 +235,14 @@ export function makeRedPinEl(text: string, pill: string, iconColor: string): HTM
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("width", "12");
   svg.setAttribute("height", "12");
-  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("fill", "none");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", "M8 1.5 15 14H1L8 1.5Z");
+  // D2: тот же служебный треугольник, что у красных флагов в карточке.
+  path.setAttribute("d", SERVICE_PATHS.warn);
   path.setAttribute("stroke", iconColor);
-  path.setAttribute("stroke-width", "1.6");
+  path.setAttribute("stroke-width", "3.2");
+  path.setAttribute("stroke-linecap", "round");
   path.setAttribute("stroke-linejoin", "round");
   svg.append(path);
   const label = document.createElement("span");

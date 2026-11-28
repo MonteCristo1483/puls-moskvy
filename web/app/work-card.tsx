@@ -29,6 +29,7 @@ import {
   type WorkProperties,
 } from "./layers/works-store";
 import { Panel } from "./design";
+import ServiceIcon from "./service-icon";
 
 /** Единая формулировка для поля, которого нет в источнике. */
 export const WORK_MISSING = "в источнике не указано";
@@ -97,19 +98,6 @@ function factsOf(properties: WorkProperties): Fact[] {
 function dataDateLabel(facts: { clock: string | null; status: string }): string {
   if (facts.clock) return `данные на ${facts.clock} МСК`;
   return facts.status === "loading" ? "дата данных загружается…" : "дата данных неизвестна";
-}
-
-function CloseIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-      <path
-        d="M1 1l12 12M13 1L1 13"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
 }
 
 export default function WorkCard({
@@ -323,7 +311,7 @@ export default function WorkCard({
               aria-label="Закрыть карточку объекта"
               className="shrink-0 rounded-pill p-1 text-ink-3 transition-colors hover:bg-soft hover:text-ink-2"
             >
-              <CloseIcon />
+              <ServiceIcon name="close" size={14} stroke={1.8} />
             </button>
           </div>
 
