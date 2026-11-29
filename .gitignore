@@ -13,6 +13,9 @@ web/public/data/routes/
 web/public/data/isochrones/
 web/public/data/tiles/
 web/public/data/buildings-index.json
+# public/data — junction на настоящие данные: Tailwind v4 (авто-скан) не должен
+# заходить по нему за корень проекта (Turbopack 16.4 падал «outside configured roots»).
+web/public/data/
 data.zip
 web/public/maplibre-gl-worker.mjs
 web/tsconfig.tsbuildinfo

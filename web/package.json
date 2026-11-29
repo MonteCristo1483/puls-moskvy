@@ -12,12 +12,15 @@
     "deploy": "next build && npx gh-pages -d dist --nojekyll"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
     "maplibre-gl": "6.17.0",
     "next": "16.4.6",
+    "pbf": "^5.2.1",
     "pmtiles": "4.5.0",
     "polygon-clipping": "0.15.7",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
@@ -25,6 +28,7 @@
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "@types/three": "^0.187.0",
     "gh-pages": "6.3.0",
     "postcss": "8.5.32",
     "tailwindcss": "4.3.5",
