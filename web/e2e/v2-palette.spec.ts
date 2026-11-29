@@ -40,8 +40,8 @@ const EXPECT = {
   water: "#9FBCC8",
   green: "#DCE3CE",
   wood: "#CFD9C2",
-  wall: "#E4E2DA",
-  roof: "#EFECE3",
+  wall: "#E2E0D7",
+  roof: "#F1EEE5",
   acid: "#BFE21A",
   acidRoof: "#D4EF4E",
   ink: "#0B0B0C",
@@ -299,7 +299,7 @@ async function measureFrame(page: Page): Promise<Record<RoleName, FrameSample>> 
       }
     }
 
-    const WALL = [0xe4, 0xe2, 0xda];
+    const WALL = [0xe2, 0xe0, 0xd7];
     const stats = (list: [number, number, number][], wall = false) => {
       if (!list.length) {
         return { n: 0, modal: null, modalShare: 0, mean: null, wallShare: 0 };
@@ -529,7 +529,7 @@ test.describe("пиксели кадра /v2/app", () => {
     }
   });
 
-  test("4. стены домов — ±6 к #E4E2DA и плоские (одна краска)", async ({ page }) => {
+  test("4. стены домов — ±6 к #E2E0D7 и плоские (одна краска)", async ({ page }) => {
     test.setTimeout(300_000);
     await page.goto("v2/app/");
     await waitForMap(page);

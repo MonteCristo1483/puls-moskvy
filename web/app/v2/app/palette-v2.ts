@@ -21,47 +21,51 @@ import type { Theme } from "../../theme";
 
 /** Тона, вынесенные в константы: один источник для палитры и для подписей. */
 const LAND = "#F2F1EC";
-const WALL = "#E4E2DA";
-const ROOF = "#EFECE3";
 const ACID = "#BFE21A";
 const INK = "#0B0B0C";
 const LINE = "#2E2E30";
 
-export const V2_PALETTE: Palette = {
+// ── P3.6 · ТОН «СТЕНА / КРЫША» ──────────────────────────────────────────────
+//
+// Два варианта плоской краски объёма (никаких градиентов, blur и теней):
+//   · soft — по умолчанию: разница читается, но остаётся бумажной;
+//   · hard — «плоская краска» рендера: стена темнее, крыша светлее, разрыв
+//     в 30 уровней.
+// Роли wall* (vlow…vhigh, dim, other*) и roof* красятся из одного тона: модель
+// остаётся плоской, ступени индекса город НЕ раскрашивают.
+export type V2Tone = "soft" | "hard";
+
+export const V2_TONES: Record<V2Tone, { wall: string; roof: string }> = {
+  soft: { wall: "#E2E0D7", roof: "#F1EEE5" },
+  hard: { wall: "#D8D6CC", roof: "#F6F3EA" },
+};
+
+export const V2_DEFAULT_TONE: V2Tone = "soft";
+
+/** Тон из `?tone=`; пустое/чужое значение — `soft` (вариант по умолчанию). */
+export function readFacadeTone(search: string): V2Tone {
+  return new URLSearchParams(search).get("tone") === "hard" ? "hard" : "soft";
+}
+
+/** Базовая палитра без ролей тона: их подставляет `v2Palette(tone)`. */
+const V2_PALETTE_BASE: Palette = {
   // Роли, которых нет в задании v2 (routeCore, iso, pill-классы, roadMark),
   // наследуются от светлой темы — тип сходится, новых значений не выдумываем.
   ...MAP_THEMES.light,
-  // Ступени балла: плоская краска. Пять стен — один тон, пять крыш — один.
-  // Цвет ступени остаётся в данных карточки/карточки дома, но не на карте.
-  vlow: WALL,
-  low: WALL,
-  mid: WALL,
-  high: WALL,
-  vhigh: WALL,
+  // Ступени балла и тона стены/крыши подставляет `v2Palette(tone)`: здесь их
+  // нет намеренно, чтобы значение тона жило в одном месте (V2_TONES).
   // Выбранный дом: кислота (REDESIGN-V2 §5: лайм — цель), не зелёный v1.
   selectedVlow: ACID,
   selectedLow: ACID,
   selectedMid: ACID,
   selectedHigh: ACID,
   selectedVhigh: ACID,
-  roofVlow: ROOF,
-  roofLow: ROOF,
-  roofMid: ROOF,
-  roofHigh: ROOF,
-  roofVhigh: ROOF,
-  roofDim: ROOF,
-  otherOverview: WALL,
-  other: WALL,
-  roofOtherOverview: ROOF,
-  roofOther: ROOF,
   selected: ACID,
   // Крыша выбранного: #D4EF4E (движок берёт это значение через
   // `selectedRoofColor`; иначе он осветлял бы кислоту на 5 %).
   selectedRoof: "#D4EF4E",
   // Тело выбранного дома в светлой теме движок красит ступенью (selectedV*).
   selectedBody: ACID,
-  // dim/нежилые — тот же тон: плоская краска без «второй серой» шкалы.
-  dim: WALL,
   // Ореол и контур выбранного — чернила на бумаге, не цвет дома.
   halo: INK,
   outlineCore: INK,
@@ -106,13 +110,44 @@ export const V2_PALETTE: Palette = {
 };
 
 /**
+ * Палитра v2 выбранного тона. Все роли стены и крыши — один тон: модель
+ * плоская, ступени индекса город не раскрашивают (это закреплено в e2e).
+ */
+export function v2Palette(tone: V2Tone = V2_DEFAULT_TONE): Palette {
+  const { wall, roof } = V2_TONES[tone];
+  return {
+    ...V2_PALETTE_BASE,
+    vlow: wall,
+    low: wall,
+    mid: wall,
+    high: wall,
+    vhigh: wall,
+    roofVlow: roof,
+    roofLow: roof,
+    roofMid: roof,
+    roofHigh: roof,
+    roofVhigh: roof,
+    roofDim: roof,
+    otherOverview: wall,
+    other: wall,
+    roofOtherOverview: roof,
+    roofOther: roof,
+    // dim/нежилые — тот же тон: плоская краска без «второй серой» шкалы.
+    dim: wall,
+  };
+}
+
+/** Утверждённая палитра маршрута `/v2/app/` — тон `soft` по умолчанию. */
+export const V2_PALETTE: Palette = v2Palette(V2_DEFAULT_TONE);
+
+/**
  * Свет сцены для плоской модели: белый, интенсивность 0.
  *
  * Зачем: fill-extrusion в MapLibre тонирует стены светом (v1: #fff6ea, 0.5), и
  * одна и та же стена #E4E2DA получала разный тон по ориентации — пастельная
  * светотень v1 вместо плоской заливки. В v2 объём читается контуром и планом,
  * а не градиентом: при белом свете и нулевой интенсивности шейдер отдаёт
- * цвет палитры с постоянной поправкой (замер кадра: стена 232,230,222).
+ * тон палитры без светотени (проверяется пикселями кадра в e2e v2-facade).
  */
 export const V2_MAP_LIGHT: (typeof MAP_LIGHT)[Theme] = {
   anchor: "viewport",

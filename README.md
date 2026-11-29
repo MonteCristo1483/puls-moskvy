@@ -44,9 +44,21 @@ npm run e2e          # полный e2e (сам поднимает сервер;
 3. **[docs/NEXT.md](docs/NEXT.md)** — что делать дальше, по шагам, с критериями приёмки.
 4. **[docs/3D-MODEL-SPEC.md](docs/3D-MODEL-SPEC.md)** — анатомия 16 рендеров, что достижимо в MapLibre, LOD, капы.
 5. **[docs/PRODUCT.md](docs/PRODUCT.md)** — зачем продукт, 8 принципов дизайна.
-6. **[docs/DECISIONS.md](docs/DECISIONS.md)** — журнал решений (история, не читать целиком).
+6. **[docs/DECISIONS.md](docs/DECISIONS.md)** — журнал решений (только последние; история — `DECISIONS-ARCHIVE.md`).
+7. **[docs/RUNBOOK.md](docs/RUNBOOK.md)** — проверка за 5 команд и типовые поломки.
 
 Для новой сессии: **[docs/HANDOFF-SESSION.md](docs/HANDOFF-SESSION.md)** — готовый стартовый промт.
+
+## Данные города (важно для локальных прогонов)
+
+`web/public/data/` в git **не попадает** (634 МБ: `districts/` 479, `routes/` 68,6, `isochrones/` 30,9, PMTiles 53,7). Без них карта локально пустая, а e2e падает «не по коду» (см. `RUNBOOK.md`). Взять снапшот:
+
+```powershell
+curl.exe -L -o data.zip "https://github.com/MonteCristo1483/karta-okruzheniya/releases/download/data/data.zip"
+Expand-Archive data.zip -DestinationPath web/public/data -Force
+```
+
+На CI/деплое эти данные качает workflow `Deploy` (Release `data`), руками ничего не нужно.
 
 ## Правила в одну строку
 

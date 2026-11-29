@@ -14,6 +14,7 @@ import type { BasemapProps, LabelCandidate } from "./basemap";
 import { BUILDING_MIN_ZOOM, BUILDING_MIN_ZOOM_FULL, BUILDING_SHADOW_LAYERS, BUILDING_SHADOW_MIN_ZOOM, DECOR_MIN_ZOOM, FACADE_COARSE_MIN_ZOOM, FACADE_SELECT_ZOOM, FACADE_STEPS, GLOW_BASE_LAYER_ID, GLOW_EDGE_COLOR, GLOW_EDGE_LAYER_ID, GLOW_GROUND_COLOR, GLOW_RINGS, HERO_HALO_LAYER_ID, HERO_WINDOWS_SOURCE_ID, HERO_WINDOW_LAYER_ID, NON_HOME_DIM_MIN_ZOOM, buildRoofEdgeFeatures, buildSelectedWindowFeatures, buildingColorExpr, buildingExtrusionHeightExpr, buildingRoofBaseExpr, buildingRoofColorExpr, buildingRoofHeightExpr, buildingShadowOpacityExpr, facadeImageName, facadeLodForZoom, facadePatternExpr, facadePixelRatio, glowRingOpacity, glowZoomScale, makeFacadeImage, selectedStepColorsExpr } from "./buildings-3d";
 import type { FacadeLod, FacadeSelectedStep, FacadeStep, FacadeVariant } from "./buildings-3d";
 import { curvedLine, firstCoordinateKey, parseBuildingBreakdown } from "./formatting";
+import { FACADE_IMAGE_NAMES, FACADE_KINDS, FACADE_LAYER_ID, FACADE_PIXEL_RATIO, ROOF_TONE_IMAGE_NAME, facadeKindFromImageName, facadeLayerSpec, makeFacadePatternImage, makeRoofToneImage } from "./facade-v2";
 import { facadeCameraBearing, footprintAreaM2, geometrySignature, lonLatToTileXY, unionFootprintGeometries } from "./geometry";
 import type { GCollection, GFeature } from "./geometry";
 import { contourLayerSpec, inkLayerSpec } from "./ink";
@@ -62,6 +63,18 @@ export type MapSkinV2 = {
   hideRouteOverlays: boolean;
   /** POI — прямоугольная бумажная плашка с рамкой вместо капли v1. */
   poiPlate: PoiPlateStyle;
+  /**
+   * P3.6: фасадные окна v2 — отдельный слой `buildings-facade`
+   * (fill-extrusion-pattern, 3 текстуры 256², с z16, только высокие дома).
+   * Не задан — слоя нет вовсе: v1 остаётся байт в байт.
+   */
+  facadeWindows?: boolean;
+  /**
+   * P3.6: тон объёма — плоская текстура вместо цветного шейдера. Цветной
+   * шейдер MapLibre прибавляет ambient +0.03 (крыша уезжает на +7–8 уровней),
+   * pattern-шейдер отдаёт тон палитры точно. Только v2.
+   */
+  tonePaint?: boolean;
 };
 
 // Всё состояние компонента карты, которое нужно движку. Поля — ровно те, что
@@ -173,6 +186,9 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
   const flatRedzones = skin?.flatRedzones === true;
   const hideRouteOverlays = skin?.hideRouteOverlays === true;
   const poiPlate = skin?.poiPlate;
+  // P3.6: окна на ближних фасадах — только v2 (`skinV2.facadeWindows`).
+  const facadeWindows = skin?.facadeWindows === true;
+  const tonePaint = skin?.tonePaint === true;
   // Объём с полной высотой и раньше (v2) — иначе полоса роста 13→15 (v1).
   const buildingMinZoom = buildingGrowth
     ? BUILDING_MIN_ZOOM
@@ -914,6 +930,10 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
               "fill-extrusion-vertical-gradient": true,
             },
           },
+          // P3.6: фасадные окна v2. Отдельный слой поверх стен: pattern с z16
+          // только на высоких (ближних) домах, крыша остаётся плитой
+          // `buildings-roof` ниже по списку. В v1 флага нет — слоя нет.
+          ...(facadeWindows ? [facadeLayerSpec()] : []),
           {
             // Выбранный дом: корпус со спокойными окнами в обеих темах.
             id: "buildings-selected-body",
@@ -942,7 +962,12 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
               "fill-extrusion-color": buildingRoofColorExpr(palette, colorStops),
               "fill-extrusion-base": buildingRoofBaseExpr(buildingGrowth),
               "fill-extrusion-height": buildingRoofHeightExpr(buildingGrowth),
-              "fill-extrusion-opacity": 0.95,
+              // P3.6: в v2 крыша — плоская текстура тона (pattern-шейдер не
+              // прибавляет ambient): пиксель крыши равен роли `roof*`.
+              ...(tonePaint
+                ? { "fill-extrusion-pattern": ROOF_TONE_IMAGE_NAME }
+                : {}),
+              "fill-extrusion-opacity": tonePaint ? 1 : 0.95,
               "fill-extrusion-vertical-gradient": false,
             },
           },
@@ -1413,6 +1438,23 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
     map.on("styleimagemissing", (e) => {
       if (!map) return;
       if (map.hasImage(e.id)) return;
+      // P3.6: тон и текстуры фасада v2 (pattern-слой просит картинку раньше,
+      // чем `load` успел зарегистрировать набор).
+      if (tonePaint && e.id === ROOF_TONE_IMAGE_NAME) {
+        map.addImage(e.id, makeRoofToneImage(paletteFor(themeRef.current).roofMid), {
+          pixelRatio: 1,
+        });
+        return;
+      }
+      const facadeKind = facadeKindFromImageName(e.id);
+      if (facadeKind && facadeWindows) {
+        map.addImage(
+          e.id,
+          makeFacadePatternImage(paletteFor(themeRef.current).mid, facadeKind),
+          { pixelRatio: FACADE_PIXEL_RATIO },
+        );
+        return;
+      }
       const iconMatch = /^poi-(light|dark)-(.+)$/.exec(e.id);
       if (iconMatch) {
         const type = Object.keys(POI_TO_ICON).find(
@@ -1602,6 +1644,27 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
         add("other", p.other, lod);
         add("other-overview", p.otherOverview, lod);
         add("selected", p.selectedBody, lod);
+      }
+    };
+
+    // P3.6: текстуры тона v2. Оконные — 3 шт. 256² (panel/brick/stalin), тон
+    // стены берётся из палитры (`?tone=soft|hard`). Плюс плоская 16² текстура
+    // крыши: pattern-шейдер отдаёт тон роли точно, без ambient цветного шейдера.
+    const registerFacadeImages = () => {
+      if (!map) return;
+      const p = paletteFor(themeRef.current);
+      if (tonePaint && !map.hasImage(ROOF_TONE_IMAGE_NAME)) {
+        map.addImage(ROOF_TONE_IMAGE_NAME, makeRoofToneImage(p.roofMid), {
+          pixelRatio: 1,
+        });
+      }
+      if (!facadeWindows) return;
+      for (const kind of FACADE_KINDS) {
+        const name = FACADE_IMAGE_NAMES[kind];
+        if (map.hasImage(name)) continue;
+        map.addImage(name, makeFacadePatternImage(p.mid, kind), {
+          pixelRatio: FACADE_PIXEL_RATIO,
+        });
       }
     };
 
@@ -1930,6 +1993,15 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
         "fill-extrusion-height",
         buildingRoofHeightExpr(buildingGrowth),
       );
+      if (tonePaint) {
+        // Плоская текстура крыши: тон роли без ambient цветного шейдера.
+        map.setPaintProperty(
+          "buildings-roof",
+          "fill-extrusion-pattern",
+          ROOF_TONE_IMAGE_NAME,
+        );
+        map.setPaintProperty("buildings-roof", "fill-extrusion-opacity", 1);
+      }
       if (map.getLayer("buildings-selected-roof")) {
         map.setPaintProperty(
           "buildings-selected-roof",
@@ -1949,6 +2021,10 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       // Активную тему готовим заранее: pattern включается на zoomend уже в
       // готовом атласе, иначе первый кадр может пропустить слой.
       addFacadeImages(t);
+      // P3.6: у v2 свой набор из 3 текстур фасада (256²) — регистрируем до
+      // первого кадра, иначе pattern-слой дорисуется только после
+      // styleimagemissing.
+      registerFacadeImages();
       // POI: у темы свой цвет капель — обновляем картинки и icon-image.
       registerPoiImages(t);
       for (const def of POI_LAYER_DEFS) {
@@ -2785,6 +2861,8 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
         "buildings-selected-roof-edge",
         "buildings-selected-roof",
         "buildings-selected-body",
+        // P3.6: фасад с окнами — верхняя грань клика по дому (только v2).
+        FACADE_LAYER_ID,
       ]) {
         if (map?.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none") {
           layers.unshift(id);
