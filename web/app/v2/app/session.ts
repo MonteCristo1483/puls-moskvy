@@ -29,6 +29,14 @@ import { readCamera } from "./camera-v2";
 import { V2_MAP_LIGHT, readFacadeTone, v2Palette } from "./palette-v2";
 import type { V2Tone } from "./palette-v2";
 import type { Scene3dHandle, Scene3dPick } from "../../v3d/scene3d";
+import {
+  ensureIndex3d,
+  hasIndex3dEntry,
+  index3dAddress,
+  index3dCenter,
+  index3dItems,
+  isIndex3dLoaded,
+} from "../../v3d/index3d";
 import { V2_SKIN } from "./skin-v2";
 
 // ── Корень сайта и адаптер URL данных ──────────────────────────────────────
@@ -144,6 +152,32 @@ export function readWorkParam(search: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
+/**
+ * Записать выбранный дом в URL через `history.replaceState` — копия
+ * `setUrlBuilding` движка v1 (`engine.ts:2321–2326`): без перезагрузки и без
+ * новой записи в истории, остальные параметры (`scene`, `t`, `work`) живы.
+ * `null` — убрать параметр (закрыли карточку).
+ */
+export function writeBuildingParam(id: number | null): void {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (id === null) url.searchParams.delete("building");
+  else url.searchParams.set("building", String(id));
+  if (url.href === window.location.href) return;
+  window.history.replaceState(null, "", url);
+}
+
+/**
+ * Тексты ошибок deep link — формулировки движка v1 (`engine.ts:2691`,
+ * `2860–2878`), чтобы 2D и 3D говорили одно и то же.
+ */
+const DEEPLINK_NOT_FOUND =
+  "Дом не найден. Возможно, ссылка устарела — выберите дом на карте или найдите по адресу.";
+const SCENE_OUT_OF_PLATE =
+  "Дом за пределами плиты 3D-сцены (5×5 км). Откройте его на карте без ?scene=3d.";
+const SCENE_LOAD_ERROR =
+  "Не удалось загрузить здание. Проверьте соединение и повторите попытку.";
+
 // ── P3.6c · флаг 3D-сцены ───────────────────────────────────────────────────
 //
 // `?scene=3d` монтирует в `.v2app-canvas` сцену Three.js вместо MapLibre.
@@ -215,9 +249,18 @@ export type NonHomeNotice = {
   status: "idle" | "loading" | "error" | "far";
 };
 
+/**
+ * Признак жилого в карточке — честный прокси по данным: `home` — id есть в
+ * компактном индексе (жилой дом с индексом окружения, ровно тот набор, из
+ * которого 2D считает балл); `unknown` — в индексе нет, значит и про жилое, и
+ * про нежилое данные молчат (в тайлах `is_home` отсутствует, 0/565).
+ */
+export type V2Tenure = "home" | "unknown";
+
 export type V2Session = {
   containerRef: RefObject<HTMLDivElement | null>;
   selected: SelectedBuilding | null;
+  tenure: V2Tenure | null;
   visible: Visibility;
   clockMinutes: number | null;
   nowMinutes: number | null;
@@ -238,6 +281,7 @@ export type V2Session = {
 export function useV2Session(): V2Session {
   const containerRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<SelectedBuilding | null>(null);
+  const [tenure, setTenure] = useState<V2Tenure | null>(null);
   const [visible, setVisible] = useState<Visibility>(V2_DEFAULT_VISIBILITY);
   // S4: выбранный час таймлайна (минуты от полуночи, МСК) или null — «сейчас».
   // Живёт в URL (`?t=HH:MM`); читаем в эффекте ниже (на сервере window нет).
@@ -280,6 +324,11 @@ export function useV2Session(): V2Session {
 
   const updateSelected = (building: SelectedBuilding | null) => {
     selectedRef.current = building;
+    // В 2D карточка открывается только дому из компактного индекса (движок
+    // отсекает остальные), поэтому выбор движка — это тот же прокси «home».
+    // В 3D признак выставляет ветка сцены ДО этого вызова, и он не стирается.
+    if (building) setTenure((current) => current ?? "home");
+    else setTenure(null);
     setSelected(building);
   };
 
@@ -342,9 +391,56 @@ export function useV2Session(): V2Session {
     if (readSceneParam(search) === "3d") {
       let cancelled = false;
       let destroy: (() => void) | null = null;
+
+      // Поиск в 3D: движка нет, поэтому индекс грузим сами — лениво, по
+      // первому фокусу поля. Ссылку ставим до монтирования сцены, чтобы поле
+      // работало и во время загрузки тайлов (образец — engine.ts:298–305).
+      const loadSearchIndex = (): Promise<void> =>
+        ensureIndex3d()
+          .then(() => {
+            if (!cancelled) setSearchItems(index3dItems());
+          })
+          .catch((error) => {
+            console.error("Индекс поиска не загрузился:", error);
+            showNotice("Не удалось загрузить поиск. Попробуйте ещё раз.");
+          });
+      loadSearchIndexRef.current = loadSearchIndex;
+
+      /** Общая часть выбора в 3D: карточка, признак жилого, ссылка ?building=. */
+      const openSceneBuilding = (hit: Scene3dPick) => {
+        setDeepLinkError(null);
+        // Прокси жилого: id в компактном индексе. В тайлах is_home нет, и
+        // выдумывать «нежилое» по его отсутствию нельзя (честный unknown).
+        setTenure(hasIndex3dEntry(hit.id) ? "home" : "unknown");
+        updateSelected({
+          id: hit.id,
+          index: hit.index,
+          // Адрес тайла — основной; индекс — запасной, если в тайле пусто.
+          address: hit.address ?? index3dAddress(hit.id),
+          year: hit.year,
+          // Разбивки индекса в сцене нет: в карточке её не рисуем.
+          breakdown: null,
+        });
+        writeBuildingParam(hit.id);
+        if (!isIndex3dLoaded()) {
+          // Тап мог прийти до загрузки индекса: уточняем признак, когда он
+          // приедет. Карточку не задерживаем и ничем не блокируем.
+          void ensureIndex3d()
+            .then(() => {
+              if (cancelled || selectedRef.current?.id !== hit.id) return;
+              setTenure(hasIndex3dEntry(hit.id) ? "home" : "unknown");
+            })
+            .catch(() => {
+              // Индекс не приехал — признак остаётся «не указан».
+            });
+        }
+      };
+
       void (async () => {
         try {
-          const { mountScene3d } = await import("../../v3d/scene3d");
+          const { isInScene3dDistrict, mountScene3d } = await import(
+            "../../v3d/scene3d"
+          );
           if (cancelled || !containerRef.current) return;
           const handle = await mountScene3d(containerRef.current, {
             debug: readDebugParam(search),
@@ -358,8 +454,8 @@ export function useV2Session(): V2Session {
             onPick: (hit) => {
               if (!hit) return;
               scenePickRef.current = hit;
-              // Тот же путь выбора, что у поиска и deep link.
-              selectRef.current?.(hit.id);
+              // Тап камеру не двигает: дом уже под пальцем.
+              openSceneBuilding(hit);
             },
           });
           if (cancelled) {
@@ -367,25 +463,65 @@ export function useV2Session(): V2Session {
             return;
           }
           destroy = handle.destroy;
-          // Существующий контракт выбора: AppScreen/поиск зовут selectRef(id).
-          selectRef.current = (id) => {
-            const hit = scenePickRef.current?.id === id ? scenePickRef.current : handle.building(id);
-            if (!hit) return;
-            if (hit.isHome === false) {
-              showNotice("Нежилое здание. Индекс окружения считается только для жилых домов");
+
+          /**
+           * Выбор по id из индекса (поиск и deep link): переезд к дому
+           * `focusBuilding` → карточка. Дом вне плиты — ошибка/тост, камера
+           * при этом не прыгает: проверка района ДО переезда.
+           */
+          const focusById = async (
+            id: number,
+            onError: (text: string) => void,
+          ): Promise<void> => {
+            let center = index3dCenter(id);
+            if (!center) {
+              try {
+                await ensureIndex3d();
+              } catch (error) {
+                console.error("Индекс поиска не загрузился:", error);
+                onError(DEEPLINK_NOT_FOUND);
+                return;
+              }
+              center = index3dCenter(id);
+            }
+            if (cancelled) return;
+            if (!center) {
+              onError(DEEPLINK_NOT_FOUND);
               return;
             }
-            setDeepLinkError(null);
-            updateSelected({
-              id: hit.id,
-              index: hit.index,
-              address: hit.address,
-              year: hit.year,
-              // Разбивки индекса в сцене нет: в карточке её не рисуем.
-              breakdown: null,
-            });
+            if (!isInScene3dDistrict(center[0], center[1])) {
+              onError(SCENE_OUT_OF_PLATE);
+              return;
+            }
+            const hit = await handle.focusBuilding(id, center);
+            if (cancelled) return;
+            if (!hit) {
+              onError(SCENE_LOAD_ERROR);
+              return;
+            }
+            openSceneBuilding(hit);
           };
-          deselectRef.current = () => updateSelected(null);
+
+          // Существующий контракт выбора: AppScreen/поиск зовут selectRef(id).
+          selectRef.current = (id) => {
+            void focusById(id, showNotice);
+          };
+          deselectRef.current = () => {
+            updateSelected(null);
+            writeBuildingParam(null);
+          };
+
+          // Публичная ссылка «Отправить клиенту»: ?building=<osm_id> — тот же
+          // контракт, что в 2D (engine.ts:2860–2878).
+          const param = new URLSearchParams(search).get("building");
+          if (param !== null) {
+            const id = Number(param);
+            if (!Number.isInteger(id)) {
+              setDeepLinkError(DEEPLINK_NOT_FOUND);
+            } else {
+              await focusById(id, setDeepLinkError);
+            }
+          }
         } catch (error) {
           if (cancelled) return;
           const message = error instanceof Error ? error.message : String(error);
@@ -397,6 +533,7 @@ export function useV2Session(): V2Session {
         scenePickRef.current = null;
         selectRef.current = null;
         deselectRef.current = null;
+        loadSearchIndexRef.current = null;
         destroy?.();
       };
     }
@@ -472,6 +609,7 @@ export function useV2Session(): V2Session {
     clockMinutes,
     nowMinutes,
     searchItems,
+    tenure,
     deepLinkError,
     notice,
     nonHomeNotice,

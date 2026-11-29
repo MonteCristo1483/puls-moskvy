@@ -97,6 +97,10 @@ const FLAT_EPSILON = 0.02;
 const MAX_TILES = 40;
 /** Бюджет сборки геометрии в кадре, мс. */
 const PUMP_BUDGET = 4;
+/** Высота кадра при переходе к дому (продуктовый диапазон 400–760 м). */
+const FOCUS_HEIGHT_M = 520;
+/** Сколько ждём дом в потоке тайлов после переезда камеры. */
+const FOCUS_TIMEOUT_MS = 8000;
 /** Сколько тайлов грузим одновременно. */
 const MAX_IN_FLIGHT = 3;
 
@@ -108,6 +112,18 @@ const MAX_IN_FLIGHT = 3;
  * кромке, как макет в r01/r16.
  */
 const DISTRICT = { minX: -2500, maxX: 2500, minZ: -1600, maxZ: 3400 } as const;
+
+/**
+ * Точка в плите сцены: за DISTRICT домов нет, поэтому камеру туда не ведём.
+ * Ручка нужна вызывающей странице: поиск и deep link живут в градусах, а
+ * DISTRICT — в метрах сцены, и только сцена знает свои границы.
+ */
+export function isInScene3dDistrict(lon: number, lat: number): boolean {
+  const [x, z] = metersAt(lon, lat);
+  return (
+    x > DISTRICT.minX && x < DISTRICT.maxX && z > DISTRICT.minZ && z < DISTRICT.maxZ
+  );
+}
 
 const smoothstep = (edge0: number, edge1: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
@@ -272,6 +288,12 @@ export type Scene3dHandle = {
   pick: (clientX: number, clientY: number) => Scene3dPick | null;
   /** Дом по id среди загруженных тайлов (для карточки). */
   building: (id: number) => Scene3dPick | null;
+  /**
+   * Переезд к дому: камера встаёт на его координаты (метры сцены), затем
+   * дом поллится в потоке тайлов до 8 с. null — дом не появился.
+   * Область плиты проверяет вызывающая сторона (`isInScene3dDistrict`).
+   */
+  focusBuilding: (id: number, coords: [number, number]) => Promise<Scene3dPick | null>;
   tileTimings: () => TileTimings;
   destroy: () => void;
   debug: {
@@ -1418,6 +1440,41 @@ export async function mountScene3d(
     return null;
   };
 
+  /**
+   * Переезд к дому по id. Камера встаёт на координаты из индекса сразу
+   * (высота продуктовая), а дом ждём в потоке: `waitForStream` ждал бы ВСЕ
+   * тайлы кадра, а нужен один — с домом. Поллинг в rAF до 8 с: цикл сцены
+   * каждый кадр добирает очередь, так что дом появится сам.
+   */
+  const focusBuilding = (
+    id: number,
+    coords: [number, number],
+  ): Promise<Scene3dPick | null> =>
+    new Promise((resolve) => {
+      const [x, z] = metersAt(coords[0], coords[1]);
+      view.cx = x;
+      view.cz = z;
+      view.height = Math.min(6000, Math.max(70, FOCUS_HEIGHT_M));
+      dirty = true;
+      forceStats = true;
+      // HUD/замер должны считать кадры ЭТОГО вида, а не загрузку прошлого.
+      frameDts.length = 0;
+      const started = performance.now();
+      const check = () => {
+        const hit = buildingById(id);
+        if (hit) {
+          resolve(hit);
+          return;
+        }
+        if (performance.now() - started > FOCUS_TIMEOUT_MS) {
+          resolve(null);
+          return;
+        }
+        requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    });
+
   const panByScreen = (dx: number, dy: number) => {
     const w = worldPerPx();
     // мир на 1 px вправо и на 1 px вверх (по земле, iso 35.264/45)
@@ -1661,6 +1718,7 @@ export async function mountScene3d(
     },
     pick,
     building: buildingById,
+    focusBuilding,
     tileTimings: () => ({
       built,
       evicted,
