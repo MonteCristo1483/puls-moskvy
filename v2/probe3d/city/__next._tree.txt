@@ -1,7 +1,7 @@
-:HL["/puls-moskvy/_next/static/chunks/23f1v6-ocpvfc.css","style"]
+:HL["/puls-moskvy/_next/static/chunks/0l0hd06iy0x4a.css","style"]
 :HL["/puls-moskvy/_next/static/chunks/23g3iod_g9r1v.css","style"]
 4:[["children",{"s":"__PAGE__","h":160}]]
 3:[["children",{"s":"city","h":96,"c":"$Q4"}]]
 2:[["children",{"s":"probe3d","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"v2","h":96,"c":"$Q2"}]]
-0:{"b":"gkC_eGHTXl1yc6VefvnmR","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"xjIgnrgC_l9vgcrhThjA0","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
