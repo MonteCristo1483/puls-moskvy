@@ -4,9 +4,10 @@
  * /v2/probe3d/ — страница-ворота Фазы 0.
  *
  * Вопрос, на который она отвечает: можно ли на Three.js из НАШИХ данных
- * (buildings.pmtiles, ~500 реальных домов Сокольников) получить вид
- * design/refs3d/r01.jpg — бумажный макет с изометрией, чёрным контуром
- * и тёмной плитой. Если вид не ловится — дальше проект в эту сторону не идёт.
+ * (buildings.pmtiles, 35 реальных домов квартала Краснопрудной) получить вид
+ * design/refs3d/r01.jpg — бумажный макет с изометрией, окнами на фасадах,
+ * цветными объёмами, землёй на плите, чёрным контуром и тёмной плитой.
+ * Если вид не ловится — дальше проект в эту сторону не идёт.
  *
  * Вся сцена в ./scene.ts; здесь только монтирование canvas и статус загрузки.
  * Для замеров страница публикует window.__probe3d (ready/measure/resize).
@@ -54,8 +55,8 @@ export default function Probe3DPage() {
     <main className="probe3d" ref={hostRef}>
       <canvas className="probe3d__canvas" ref={canvasRef} />
       <div className="probe3d__hud" aria-hidden="true">
-        <span>PROBE 3D · СОКОЛЬНИКИ</span>
-        <span>buildings.pmtiles · ortho 35.264° / 45°</span>
+        <span>PROBE 3D · МАТРОССКАЯ ТИШИНА · СОКОЛЬНИКИ</span>
+        <span>buildings.pmtiles · ortho 35.264° / 45° · квартал 348 м</span>
       </div>
       {status ? <p className="probe3d__status">{status}</p> : null}
     </main>
