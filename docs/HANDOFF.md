@@ -1,5 +1,8 @@
 # HANDOFF — новая сессия начинается здесь
 
+> **УСТАРЕЛО 29.11.2026.** Актуальные входные точки: `README.md` → `AGENTS.md` → `docs/STATE.md` → `docs/NEXT.md` → `docs/HANDOFF-SESSION.md`. Этот файл оставлен как история; состояние в нём неверно.
+
+
 Одна страница. Состояние — `docs/CONTEXT.md`, решения — `docs/DECISIONS.md`, план и приёмки — `docs/ROADMAP.md`, продукт — `docs/PRODUCT.md`, проверка за 5 команд — `docs/RUNBOOK.md`.
 
 ## Где мы

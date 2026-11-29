@@ -18,6 +18,7 @@
 import LayerHostV2 from "./LayerHostV2";
 import LayersV2 from "./layers-v2";
 import { V2_PALETTE } from "./palette-v2";
+import PlateOverlay, { usePlateMode } from "./plate-v2";
 import SearchV2 from "./search-v2";
 import { useV2Session } from "./session";
 import SheetOverlay, { useSheetMode } from "./sheet-v2";
@@ -44,6 +45,10 @@ export default function AppScreen() {
   // `off`: `SheetOverlay` не рендерится вовсе (0 элементов), а сцена не меняет
   // ни размеров, ни фона.
   const sheetMode = useSheetMode();
+  // P3.5: плита-основание — тёмный торец за `?plate=edge|plate`. По умолчанию
+  // `off`: `PlateOverlay` не рендерится вовсе (0 элементов), канвас не меняет
+  // размеров, контролы стоят там же, где без плиты.
+  const plateMode = usePlateMode();
 
   return (
     <div className="v2app" data-v2="app">
@@ -57,6 +62,7 @@ export default function AppScreen() {
       <main
         className="v2app-stage"
         data-sheet-mode={sheetMode}
+        data-plate-mode={plateMode}
         aria-label="Карта Москвы — первый экран v2"
       >
         <div ref={session.containerRef} className="v2app-canvas" data-v2-map="1" />
@@ -94,6 +100,10 @@ export default function AppScreen() {
           theme="light"
           minutes={session.clockMinutes}
         />
+
+        {/* P3.5: плита-основание — тёмный торец с hazard-кантом. Только DOM,
+            z ниже листа: карта → плита → бумага → контролы. */}
+        <PlateOverlay mode={plateMode} />
 
         {/* P3.4: бумажный лист/рамка/кроп-марки/линейки — только DOM, поверх
             канваса и целиком прозрачен для указателя. */}

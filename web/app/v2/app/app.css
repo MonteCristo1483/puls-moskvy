@@ -817,9 +817,11 @@ body:has(.v2app) {
   right: 0;
 }
 
-/* full: поле бумаги — фон сцены, канвас — на поле с каждой стороны. */
+/* full: поле бумаги — фон сцены, канвас — на поле с каждой стороны.
+   Цвет литералом: CSS-переменные дочернего слоя (`.v2app-paper`) на сцену не
+   поднимаются, а поле рисует именно сцена. */
 .v2app-stage[data-sheet-mode="full"] {
-  background: var(--v2-sheet-paper);
+  background: #f5f5f2; /* = V2_PAPER */
 }
 
 .v2app-stage[data-sheet-mode="full"] > .v2app-canvas {
@@ -1037,5 +1039,268 @@ body:has(.v2app) {
      левом верхнем углу): ставим её между поиском и легендой. */
   .v2app-paper__tag--a {
     top: 68px;
+  }
+}
+
+/* ============================================================================
+   12. Плита-основание (?plate=edge|plate) — только DOM, оверлей над картой.
+   ----------------------------------------------------------------------------
+   r16: тёмный торец модели, по нижней грани — hazard-кант 45°, по углам —
+   светлые уголковые кронштейны. Здесь это ровно числами брифа:
+     · полоса 12 px #0B0B0C по кромкам, hazard — штрих #F2671B через 10 px
+       (жёсткие 0-стопы, никакого градиента), кронштейн 12×12 из линий 1 px
+       #F5F5F2, лип-линия 1 px #F5F5F2;
+     · слой не двигает канвас: это absolute-оверлей, карта под ним та же;
+     · порядок: карта → плита (z 5) → бумага листа (z 6) → контролы.
+   Низ полосы — в 4 px от кромки сцены, а до ползунка таймлайна (следующая
+   строка сетки, 1 px её рамки) — 5 px: ползунок не перекрыт ни на пиксель.
+   ========================================================================== */
+
+.v2app-plate {
+  --v2-plate-band: 12px;
+  --v2-plate-inset: 0px;
+  --v2-plate-gutter: 4px;
+  --v2-plate-bracket: 12px;
+  --v2-plate-hazard: 10px;
+
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* Ни одна линия плиты не ловит указатель (pointer-events наследуется). */
+.v2app-plate,
+.v2app-plate * {
+  pointer-events: none;
+}
+
+/* Бумажная подложка плиты: полоса встаёт на неё, а не на таймлайн. */
+.v2app-plate__mat {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--v2-plate-inset) + var(--v2-plate-gutter));
+  background: var(--v2-paper);
+}
+
+/* Боковые грани `plate`: сплошной #0B0B0C, без hazard. */
+.v2app-plate__side,
+.v2app-plate__edge {
+  position: absolute;
+  display: block;
+  background-color: var(--v2-bg);
+}
+
+.v2app-plate__side--top {
+  top: var(--v2-plate-inset);
+  left: var(--v2-plate-inset);
+  right: var(--v2-plate-inset);
+  height: var(--v2-plate-band);
+}
+
+.v2app-plate__side--left {
+  left: var(--v2-plate-inset);
+  top: calc(var(--v2-plate-inset) + var(--v2-plate-band));
+  bottom: calc(var(--v2-plate-inset) + var(--v2-plate-gutter) + var(--v2-plate-band));
+  width: var(--v2-plate-band);
+}
+
+.v2app-plate__side--right {
+  right: var(--v2-plate-inset);
+  top: calc(var(--v2-plate-inset) + var(--v2-plate-band));
+  bottom: calc(var(--v2-plate-inset) + var(--v2-plate-gutter) + var(--v2-plate-band));
+  width: var(--v2-plate-band);
+}
+
+/* Нижняя грань: hazard 45°, штрих 5 px сигнального и 5 px чёрного (период
+   10 px), стопы жёсткие — никакого градиента. */
+.v2app-plate__edge {
+  left: var(--v2-plate-inset);
+  right: var(--v2-plate-inset);
+  bottom: calc(var(--v2-plate-inset) + var(--v2-plate-gutter));
+  height: var(--v2-plate-band);
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--v2-signal) 0 5px,
+    var(--v2-bg) 5px var(--v2-plate-hazard)
+  );
+}
+
+/* Внутренняя бумажная лип-линия: 1 px по внутреннему контуру плиты — линия
+   лежит на последнем пикселе чёрной полосы, а не на светлой карте (иначе её
+   просто не видно: бумага на бумаге). */
+.v2app-plate__lip {
+  position: absolute;
+  left: calc(var(--v2-plate-inset) + var(--v2-plate-band) - 1px);
+  right: calc(var(--v2-plate-inset) + var(--v2-plate-band) - 1px);
+  top: calc(var(--v2-plate-inset) + var(--v2-plate-band) - 1px);
+  bottom: calc(var(--v2-plate-inset) + var(--v2-plate-gutter) + var(--v2-plate-band) - 1px);
+  border: 1px solid var(--v2-paper);
+}
+
+/* Уголковые кронштейны: квадрат 12×12, два плеча по 1 px бумаги. */
+.v2app-plate__bracket {
+  position: absolute;
+  display: block;
+  width: var(--v2-plate-bracket);
+  height: var(--v2-plate-bracket);
+}
+
+.v2app-plate__bracket--tl {
+  top: var(--v2-plate-inset);
+  left: var(--v2-plate-inset);
+}
+
+.v2app-plate__bracket--tr {
+  top: var(--v2-plate-inset);
+  right: var(--v2-plate-inset);
+}
+
+.v2app-plate__bracket--bl {
+  bottom: calc(var(--v2-plate-inset) + var(--v2-plate-gutter));
+  left: var(--v2-plate-inset);
+}
+
+.v2app-plate__bracket--br {
+  bottom: calc(var(--v2-plate-inset) + var(--v2-plate-gutter));
+  right: var(--v2-plate-inset);
+}
+
+.v2app-plate__arm {
+  position: absolute;
+  display: block;
+  background: var(--v2-paper);
+}
+
+.v2app-plate__arm--h {
+  width: var(--v2-plate-bracket);
+  height: 1px;
+}
+
+.v2app-plate__arm--v {
+  width: 1px;
+  height: var(--v2-plate-bracket);
+}
+
+.v2app-plate__bracket--tl .v2app-plate__arm--h {
+  top: 0;
+  left: 0;
+}
+
+.v2app-plate__bracket--tl .v2app-plate__arm--v {
+  top: 0;
+  left: 0;
+}
+
+.v2app-plate__bracket--tr .v2app-plate__arm--h {
+  top: 0;
+  right: 0;
+}
+
+.v2app-plate__bracket--tr .v2app-plate__arm--v {
+  top: 0;
+  right: 0;
+}
+
+.v2app-plate__bracket--bl .v2app-plate__arm--h {
+  bottom: 0;
+  left: 0;
+}
+
+.v2app-plate__bracket--bl .v2app-plate__arm--v {
+  bottom: 0;
+  left: 0;
+}
+
+.v2app-plate__bracket--br .v2app-plate__arm--h {
+  bottom: 0;
+  right: 0;
+}
+
+.v2app-plate__bracket--br .v2app-plate__arm--v {
+  bottom: 0;
+  right: 0;
+}
+
+/* `?sheet=marks`: кроп-марки стоят в 12 px от кромки, поэтому плита встаёт
+   вплотную к низу (без зазора 4) — иначе её полоса съедала бы плечи марок. */
+.v2app-stage[data-sheet-mode="marks"] .v2app-plate {
+  --v2-plate-gutter: 0px;
+}
+
+/* `?sheet=full`: бумага листа снаружи, плита внутри — на 18 px (поле 12 px +
+   засечка 6 px), чтобы линейки и подписи остались видны и не утонули в чёрном.
+   Подложка не нужна: поле листа уже бумажное. */
+.v2app-stage[data-sheet-mode="full"] .v2app-plate {
+  --v2-plate-inset: 18px;
+  --v2-plate-gutter: 0px;
+}
+
+.v2app-stage[data-sheet-mode="full"] .v2app-plate__mat {
+  display: none;
+}
+
+/* Плашки листа в режиме плиты уходят внутрь её контура (на 14 px от своих
+   20 px): иначе плашка масштаба и метка B ложились бы на hazard-кант и на
+   боковую полосу — бумага поверх полосы читается как случайность, а не как
+   подпись. Зазор от контура — 4 px. */
+.v2app-stage[data-sheet-mode="full"][data-plate-mode="edge"] .v2app-paper__scale,
+.v2app-stage[data-sheet-mode="full"][data-plate-mode="plate"] .v2app-paper__scale {
+  left: 34px;
+  bottom: 34px;
+}
+
+.v2app-stage[data-sheet-mode="full"][data-plate-mode="edge"] .v2app-paper__tag--b,
+.v2app-stage[data-sheet-mode="full"][data-plate-mode="plate"] .v2app-paper__tag--b {
+  right: 34px;
+  bottom: 34px;
+}
+
+/* Метка «A» стоит в углу, где в `plate` сходятся верхняя и левая полосы: её
+   20 px попадают на кант, поэтому в full+plate метка уходит внутрь контура.
+   На десктопе top уже 68 px (медиазапрос ниже) — там правится только left;
+   в `edge` верхней полосы нет, метка остаётся на своём месте. */
+.v2app-stage[data-sheet-mode="full"][data-plate-mode="plate"] .v2app-paper__tag--a {
+  left: 34px;
+  top: 34px;
+}
+
+@media (min-width: 768px) {
+  .v2app-stage[data-sheet-mode="full"][data-plate-mode="plate"] .v2app-paper__tag--a {
+    top: 68px;
+  }
+}
+
+/* Режимы плиты отодвигают контролы от кромки на её толщину (44 не меняются):
+   в `full` к толщине добавляется поле листа и засечка — 30 px. */
+.v2app-stage[data-plate-mode="edge"],
+.v2app-stage[data-plate-mode="plate"] {
+  --v2-plate-shift: 12px;
+}
+
+.v2app-stage[data-sheet-mode="full"][data-plate-mode="edge"],
+.v2app-stage[data-sheet-mode="full"][data-plate-mode="plate"] {
+  --v2-plate-shift: 30px;
+}
+
+.v2app-stage[data-plate-mode="edge"] .v2app-search,
+.v2app-stage[data-plate-mode="plate"] .v2app-search {
+  top: calc(12px + var(--v2-plate-shift));
+  right: calc(12px + var(--v2-plate-shift));
+}
+
+@media (min-width: 768px) {
+  .v2app-stage[data-plate-mode="edge"] .v2app-search,
+  .v2app-stage[data-plate-mode="plate"] .v2app-search {
+    left: calc(12px + var(--v2-plate-shift));
+    right: auto;
+  }
+
+  /* Легенда — тоже у кромки: в режимах плиты отодвигаем её так же. */
+  .v2app-stage[data-plate-mode="edge"] .v2app-legend,
+  .v2app-stage[data-plate-mode="plate"] .v2app-legend {
+    left: calc(12px + var(--v2-plate-shift));
   }
 }

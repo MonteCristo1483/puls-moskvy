@@ -259,7 +259,11 @@ test.describe("v1 не сдвинулся", () => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(String(error)));
 
-    await page.goto("./");
+    // Фикстура снята в тёмной теме (ночная съёмка). Тема v1 выводится из
+    // высоты Солнца, поэтому без фиксации тест «зеленел» только ночью, а после
+    // рассвета падал на 96 расхождениях paint-цветов. `?theme=` — штатный
+    // оверрайд для тестов и скриншотов (D3/D4), поведение продукта не меняет.
+    await page.goto("./?theme=dark");
     await waitForMap(page);
     const after = await stableStyleDump(page);
     const before = JSON.parse(readFileSync(FIXTURE, "utf8")).layers as string[];
