@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+# Служебные замеры 3D (Фазы 0–2): не продукт, в выдаче не нужны.
+Disallow: /puls-moskvy/v2/probe3d/
