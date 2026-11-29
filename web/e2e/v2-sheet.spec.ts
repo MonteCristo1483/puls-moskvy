@@ -160,6 +160,39 @@ async function colorShare(page: Page, png: Buffer, hex: string): Promise<number>
   );
 }
 
+/** Пиксель кадра в CSS-координатах страницы — цветом `#RRGGBB`. */
+async function pixelAt(
+  page: Page,
+  png: Buffer,
+  x: number,
+  y: number,
+): Promise<string> {
+  return page.evaluate(
+    async (payload: { b64: string; x: number; y: number }) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${payload.b64}`;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("canvas 2d недоступен");
+      ctx.drawImage(img, 0, 0);
+      const ratio = canvas.width / window.innerWidth;
+      const data = ctx.getImageData(
+        Math.round(payload.x * ratio),
+        Math.round(payload.y * ratio),
+        1,
+        1,
+      ).data;
+      return `#${[data[0], data[1], data[2]]
+        .map((value) => value.toString(16).padStart(2, "0"))
+        .join("")}`.toUpperCase();
+    },
+    { b64: png.toString("base64"), x, y },
+  );
+}
+
 /** Высоты полос хрома: по ним считается ожидаемая высота карты. */
 async function chromeBands(page: Page): Promise<number> {
   return page.evaluate(() => {
@@ -305,6 +338,23 @@ test.describe("v2 · бумажный лист (?sheet=off|marks|full)", () => {
     expect(Math.abs(canvas.y - stage.y - FIELD_PX), "поле сверху").toBeLessThanOrEqual(1);
     expect(Math.abs(stage.width - FIELD_PX * 2 - canvas.width), "поле справа").toBeLessThanOrEqual(1);
     expect(Math.abs(stage.height - FIELD_PX * 2 - canvas.height), "поле снизу").toBeLessThanOrEqual(1);
+
+    // Поле — именно бумага #F5F5F2, а не просвет фона: и по стилю сцены,
+    // и по НАСТОЯЩИМ пикселям кадра в верхней и левой полосе поля.
+    await expect(page.locator(".v2app-stage")).toHaveCSS(
+      "background-color",
+      "rgb(245, 245, 242)",
+    );
+    const png = await page.screenshot();
+    const bandTop = await pixelAt(page, png, 100, stage.y + 5);
+    const bandLeft = await pixelAt(page, png, 5, stage.y + 100);
+    console.log(`[sheet] поле: пиксели ${bandTop} (верх), ${bandLeft} (слева)`);
+    for (const [name, value] of [
+      ["верх", bandTop],
+      ["слева", bandLeft],
+    ] as const) {
+      expect(rgbToHex(value), `поле ${name} — бумага`).toBe(TOKENS.sheetPaper);
+    }
 
     // Рамка 1 px #2E2E30 по кромке поля.
     const frame = page.locator("[data-v2-sheet-frame]");

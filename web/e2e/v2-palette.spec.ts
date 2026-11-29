@@ -376,7 +376,9 @@ test.describe("v1 не сдвинулся", () => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(String(error)));
 
-    await page.goto("./");
+    // Фикстура снята в тёмной теме; тема v1 зависит от Солнца, поэтому
+    // фиксируем её тем же штатным оверрайдом `?theme=dark`, что и при съёмке.
+    await page.goto("./?theme=dark");
     await waitForMap(page);
     const after = await stableStyleDump(page);
     const before = JSON.parse(readFileSync(FIXTURE, "utf8")).layers as string[];
