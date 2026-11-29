@@ -181,7 +181,7 @@ export function writeBuildingParam(id: number | null): void {
 const DEEPLINK_NOT_FOUND =
   "Дом не найден. Возможно, ссылка устарела — выберите дом на карте или найдите по адресу.";
 const SCENE_OUT_OF_PLATE =
-  "Дом за пределами плиты 3D-сцены (5×5 км). Откройте его на карте без ?scene=3d.";
+  "Дом за пределами города в 3D-сцене. Откройте его на карте без ?scene=3d.";
 const SCENE_LOAD_ERROR =
   "Не удалось загрузить здание. Проверьте соединение и повторите попытку.";
 
@@ -497,7 +497,7 @@ export function useV2Session(): V2Session {
 
       void (async () => {
         try {
-          const { isInScene3dDistrict, mountScene3d } = await import(
+          const { isInSceneCity, mountScene3d } = await import(
             "../../v3d/scene3d"
           );
           if (cancelled || !containerRef.current) return;
@@ -534,8 +534,8 @@ export function useV2Session(): V2Session {
 
           /**
            * Выбор по id из индекса (поиск и deep link): переезд к дому
-           * `focusBuilding` → карточка. Дом вне плиты — ошибка/тост, камера
-           * при этом не прыгает: проверка района ДО переезда.
+           * `focusBuilding` → карточка. Дом вне города — ошибка/тост, камера
+           * при этом не прыгает: проверка области города ДО переезда.
            */
           const focusById = async (
             id: number,
@@ -557,7 +557,7 @@ export function useV2Session(): V2Session {
               onError(DEEPLINK_NOT_FOUND);
               return;
             }
-            if (!isInScene3dDistrict(center[0], center[1])) {
+            if (!isInSceneCity(center[0], center[1])) {
               onError(SCENE_OUT_OF_PLATE);
               return;
             }

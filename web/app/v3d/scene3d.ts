@@ -31,7 +31,6 @@ import {
   metersAt,
   tileKey,
   tilePointToMeters,
-  tileSizeM,
   tileXForLon,
   tileYForLat,
   type XY,
@@ -87,6 +86,13 @@ import "./scene3d.css";
 /* ---------------------------------------------------------------- параметры */
 
 const CAM_DIST = 24000;
+/**
+ * Предел отдаления кадра, м. Было 6 000 — и город было не увидеть: кадр на
+ * 6 000 м покрывает ~10 км. Новый предел — высота, на которой bbox города
+ * (97,2 км) влезает в кадр по вертикали: 97,2 км / 1,732 (1/sin 35,264°) ≈ 56 км.
+ * Замер на 56 000 м: кадр по земле 139 × 139 км, покрытие bbox города 100 %.
+ */
+const MAX_VIEW_HEIGHT = 56000;
 /** Порог «плоского плана» в мировых единицах кадра (высота frustum, м). */
 const LOD_HEIGHT = { far: 2000, near: 700 };
 /**
@@ -105,7 +111,14 @@ const SHADOW_MAP = { near: 2048, mid: 1024 };
 const SHADOW_NEAR_HEIGHT = 400;
 /** Плоский режим включаем, когда высота почти нулевая — стены не рисуем. */
 const FLAT_EPSILON = 0.02;
-const MAX_TILES = 40;
+/**
+ * Бюджет тайлов кадра. До перехода на город было 40, но зум стоял на z14 и
+ * на кадре города это ~3 % площади. По правилу TILE_ZOOM_STEPS самый тяжёлый
+ * набор загрузки — ступень z13 на 5 000 м: 24 тайла (в сцене с кольцом keep 39).
+ * 48 — это запас 2× к 24, при котором кадр уже покрыт без дыр (замер: кадр
+ * 100 % на всех трёх высотах).
+ */
+const MAX_TILES = 48;
 /** Бюджет сборки геометрии в кадре, мс. */
 const PUMP_BUDGET = 4;
 /** Высота кадра при переходе к дому (продуктовый диапазон 400–760 м). */
@@ -129,24 +142,54 @@ const FOCUS_TIMEOUT_MS = 8000;
 const MAX_IN_FLIGHT = 3;
 
 /**
- * Плита — фиксированный район пробы 5×5 км (центр сдвинут на юг, чтобы в него
- * попала долина Яузы с водой). Это «загруженная область»: тайлы за её
- * границей не грузим, дома с центром снаружи не строим, заливки режем в
- * шейдере. Поэтому плита видна только по краям района, а город обрывается на
- * кромке, как макет в r01/r16.
+ * Область города — весь город, а не район пробы 5×5 км.
+ *
+ * Источник: `web/public/data/moskva-outline.geojson` (FeatureCollection, Polygon,
+ * один внешний ринг, 2 289 точек, координаты [lon, lat]). bbox ринга —
+ * lon 36.8031012…37.9674277, lat 55.1421745…55.9577717. Москва не односвязная:
+ * в файле только основной ринг, эксклавы (Зеленоград 36,88 км², Восточный, юг
+ * Бекасово) поднимают север до lat 56.0212238 — поэтому bbox города
+ * lon 36.8031012…37.9674277, lat 55.1421745…56.0212238, то есть 72,9 × 97,2 км
+ * (7 081 км²). Без эксклавов дома Зеленограда оказались бы «за пределами города».
+ *
+ * Область прямоугольная ВРЕМЕННО: контур (не bbox) и пропорции торца плиты —
+ * следующий блок. Прямоугольник нужен и маскам земли/воды/дорог, и плите: они
+ * принимают Rect, а по контуру вода и зелень пропали бы.
  */
-const DISTRICT = { minX: -2500, maxX: 2500, minZ: -1600, maxZ: 3400 } as const;
+const CITY_BBOX_LONLAT = {
+  minLon: 36.8031012,
+  maxLon: 37.9674277,
+  minLat: 55.1421745,
+  maxLat: 56.0212238,
+} as const;
+
+/** Область города в метрах сцены — той же проекцией, что тайлы (projection.ts). */
+const CITY: Rect = (() => {
+  const x = [
+    metersAt(CITY_BBOX_LONLAT.minLon, 0)[0],
+    metersAt(CITY_BBOX_LONLAT.maxLon, 0)[0],
+  ];
+  const z = [
+    metersAt(0, CITY_BBOX_LONLAT.minLat)[1],
+    metersAt(0, CITY_BBOX_LONLAT.maxLat)[1],
+  ];
+  return {
+    minX: Math.min(...x),
+    maxX: Math.max(...x),
+    minZ: Math.min(...z),
+    maxZ: Math.max(...z),
+  };
+})();
 
 /**
- * Точка в плите сцены: за DISTRICT домов нет, поэтому камеру туда не ведём.
+ * Точка в области города: за ней домов нет, поэтому камеру туда не ведём.
  * Ручка нужна вызывающей странице: поиск и deep link живут в градусах, а
- * DISTRICT — в метрах сцены, и только сцена знает свои границы.
+ * CITY — в метрах сцены, и только сцена знает свои границы (пока bbox города;
+ * контур — следующий блок).
  */
-export function isInScene3dDistrict(lon: number, lat: number): boolean {
+export function isInSceneCity(lon: number, lat: number): boolean {
   const [x, z] = metersAt(lon, lat);
-  return (
-    x > DISTRICT.minX && x < DISTRICT.maxX && z > DISTRICT.minZ && z < DISTRICT.maxZ
-  );
+  return x > CITY.minX && x < CITY.maxX && z > CITY.minZ && z < CITY.maxZ;
 }
 
 const smoothstep = (edge0: number, edge1: number, x: number): number => {
@@ -523,8 +566,11 @@ export async function mountScene3d(
   const plate: PlateHandle = createPlate();
   scene.add(ground, plate.group);
 
-  const greenMaterial = createAreaMaterial(TOKENS.green, DISTRICT);
-  const waterMaterial = createAreaMaterial(TOKENS.water, DISTRICT);
+  // Маски земли/воды/дорог по bbox города: ВРЕМЕННО прямоугольные, как и
+  // область. Прямоугольник шире города, поэтому заливки не обрезаются по
+  // контуру — воду и зелень не теряем; контурная маска — следующий блок.
+  const greenMaterial = createAreaMaterial(TOKENS.green, CITY);
+  const waterMaterial = createAreaMaterial(TOKENS.water, CITY);
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 60000);
   camera.up.set(0, 1, 0);
@@ -536,7 +582,7 @@ export async function mountScene3d(
   // появляются только при выборе — дефолтный кадр их не рисует вовсе.
   const selectionFillMaterial = createSelectionFillMaterial();
   const selectionLineMaterial = createSelectionLineMaterial(1, 1);
-  const { material: roadMaterial, uniforms: roadUniforms } = createRoadMaterial(DISTRICT);
+  const { material: roadMaterial, uniforms: roadUniforms } = createRoadMaterial(CITY);
 
   const origin = metersAt(ORIGIN.lon, ORIGIN.lat);
   const view = {
@@ -676,7 +722,7 @@ export async function mountScene3d(
   }
 
   /**
-   * Плита — DISTRICT (см. выше); здесь только bbox кадра для теней и HUD.
+   * Плита — CITY (см. выше); здесь только bbox кадра для теней и HUD.
    */
   const bboxOfPoints = (points: XY[]): Rect => {
     let minX = Infinity;
@@ -733,11 +779,30 @@ export async function mountScene3d(
     return (Math.hypot(bx - ax, by - ay) + Math.hypot(cx - ax, cy - ay)) / 2;
   }
 
-  /** Зум тайлов: примерно 2 тайла по высоте кадра. */
+  /**
+   * Уровень тайлов от высоты кадра: одна ступень на шаг масштаба. Раньше зум
+   * выбирался формулой «~2 тайла по высоте» и упирался в z14 — на кадре города
+   * это была одна и та же детализация. Теперь кадр держит ~2–4 тайла по стороне
+   * на любой высоте (замер, тайлов в сцене: 760 м → 4 на 390×844 и 8 на 1280×720,
+   * 5 000 м → 21/39, 30 000 м → 9/14, 56 000 м → 5/6).
+   * В архиве z9…z14; ниже z13 дома < 9 м прорежены (проверено по архиву:
+   * 1,2 км² у ORIGIN — 2 182 дома на z13 против 1 261 на z14, то есть z13 легче
+   * по мелким домам) — на дальнем плане это нормально: дом там 1–2 px.
+   */
+  const TILE_ZOOM_STEPS = [
+    { maxHeight: 2000, zoom: 14 },
+    { maxHeight: 6000, zoom: 13 },
+    { maxHeight: 14000, zoom: 12 },
+    { maxHeight: 28000, zoom: 11 },
+    { maxHeight: 45000, zoom: 10 },
+    { maxHeight: Number.POSITIVE_INFINITY, zoom: MIN_TILE_ZOOM },
+  ] as const;
+
   const tileZoomFor = (viewHeight: number): number => {
-    const target = 0.55 * viewHeight;
-    const z = Math.round(Math.log2(tileSizeM(0) / target));
-    return Math.min(14, Math.max(MIN_TILE_ZOOM, z));
+    for (const step of TILE_ZOOM_STEPS) {
+      if (viewHeight <= step.maxHeight) return step.zoom;
+    }
+    return MIN_TILE_ZOOM;
   };
 
   const screenRect = (z: number, x: number, y: number): [number, number, number, number] => {
@@ -773,15 +838,15 @@ export async function mountScene3d(
   const intersects = (a: Rect, b: Rect): boolean =>
     a.minX < b.maxX && a.maxX > b.minX && a.minZ < b.maxZ && a.maxZ > b.minZ;
 
-  /** Тайл нужен, только если пересекает район плиты: за её кромкой — бумага. */
-  const inDistrict = (key: string): boolean => {
+  /** Тайл нужен, только если пересекает область города: за её кромкой — бумага. */
+  const inCity = (key: string): boolean => {
     const [z, x, y] = key.split("/").map(Number);
-    return intersects(tileRect(z, x, y), DISTRICT);
+    return intersects(tileRect(z, x, y), CITY);
   };
 
-  const filterDistrict = (keys: Set<string>): Set<string> => {
+  const filterCity = (keys: Set<string>): Set<string> => {
     const out = new Set<string>();
-    for (const key of keys) if (inDistrict(key)) out.add(key);
+    for (const key of keys) if (inCity(key)) out.add(key);
     return out;
   };
 
@@ -938,7 +1003,9 @@ export async function mountScene3d(
         } catch (error) {
           console.warn("[city] тайл не разобран", entry.key, error);
         }
-        // Район плиты: дома с центром снаружи не строим — за кромкой бумага.
+        // Область города: дома с центром снаружи не строим — за кромкой бумага.
+        // Границей служит bbox города (контур — следующий блок); центр пятна —
+        // среднее по кольцу, как и раньше.
         buildings = buildings.filter((building) => {
           const ring = building.polys[0]?.outer.pts;
           if (!ring || ring.length === 0) return false;
@@ -950,7 +1017,7 @@ export async function mountScene3d(
           }
           const cx = sumX / ring.length;
           const cz = sumZ / ring.length;
-          return cx > DISTRICT.minX && cx < DISTRICT.maxX && cz > DISTRICT.minZ && cz < DISTRICT.maxZ;
+          return cx > CITY.minX && cx < CITY.maxX && cz > CITY.minZ && cz < CITY.maxZ;
         });
         entry.parseMs = performance.now() - parseStart;
         timings.parse.push(entry.parseMs);
@@ -1047,13 +1114,17 @@ export async function mountScene3d(
   const updateStream = () => {
     const padLoad = Math.max(48, height * 0.06);
     let z = tileZoomFor(view.height);
-    let load = filterDistrict(visibleKeys(z, padLoad));
+    let load = filterCity(visibleKeys(z, padLoad));
+    // Бюджет — страховка, а не способ выбрать зум: на трёх высотах замера
+    // (760 / 5 000 / 30 000 м) в него укладываемся с запасом, поэтому зум
+    // остаётся тем, что дал tileZoomFor. Понижение живёт на случай панорамы
+    // между ступенями правила.
     while (z > MIN_TILE_ZOOM && load.size > MAX_TILES) {
       z--;
-      load = filterDistrict(visibleKeys(z, padLoad));
+      load = filterCity(visibleKeys(z, padLoad));
     }
     tileZoom = z;
-    const keep = filterDistrict(visibleKeys(z, padLoad + height * 0.6));
+    const keep = filterCity(visibleKeys(z, padLoad + height * 0.6));
     const sig = `${z}|${[...load].sort().join(",")}`;
     if (sig === neededSig) return;
     neededSig = sig;
@@ -1245,7 +1316,7 @@ export async function mountScene3d(
     // Торец плиты: на городском масштабе 14 м — 2 px, поэтому вытягиваем.
     const thickness = plateThicknessFor(view.height);
     if (Math.abs(thickness - plate.thickness()) > 0.2) {
-      plate.update(DISTRICT, thickness);
+      plate.update(CITY, thickness);
       ground.position.y = paperLevelFor(thickness);
       if (shadowOn) shadowDirty = true;
     }
@@ -1306,10 +1377,10 @@ export async function mountScene3d(
       return [(projVec.x * 0.5 + 0.5) * width, (-projVec.y * 0.5 + 0.5) * height];
     };
     // Грань maxX: торец — вертикальный отрезок у кромки.
-    const top = project(DISTRICT.maxX, LEVELS.plateTop, DISTRICT.maxZ);
-    const bottom = project(DISTRICT.maxX, LEVELS.plateTop - thickness, DISTRICT.maxZ);
-    const alongA = project(DISTRICT.maxX, LEVELS.plateTop, DISTRICT.maxZ);
-    const alongB = project(DISTRICT.maxX, LEVELS.plateTop, DISTRICT.maxZ - 100);
+    const top = project(CITY.maxX, LEVELS.plateTop, CITY.maxZ);
+    const bottom = project(CITY.maxX, LEVELS.plateTop - thickness, CITY.maxZ);
+    const alongA = project(CITY.maxX, LEVELS.plateTop, CITY.maxZ);
+    const alongB = project(CITY.maxX, LEVELS.plateTop, CITY.maxZ - 100);
     const pxPerM = Math.hypot(alongB[0] - alongA[0], alongB[1] - alongA[1]) / 100;
     return {
       plate: Math.hypot(bottom[0] - top[0], bottom[1] - top[1]),
@@ -1902,7 +1973,7 @@ export async function mountScene3d(
   const zoomAt = (factor: number, px: number, py: number) => {
     stopFlight();
     const before = groundAt(px, py);
-    view.height = Math.min(6000, Math.max(70, view.height * factor));
+    view.height = Math.min(MAX_VIEW_HEIGHT, Math.max(70, view.height * factor));
     applyCamera();
     const after = groundAt(px, py);
     view.cx += before[0] - after[0];
@@ -2058,7 +2129,7 @@ export async function mountScene3d(
     selectionLineMaterial.resolution.set(width, height);
     plate.setResolution(width, height);
     applyCamera();
-    plate.update(DISTRICT, plateThicknessFor(view.height));
+    plate.update(CITY, plateThicknessFor(view.height));
     ground.position.y = paperLevelFor(plate.thickness());
     dirty = true;
   };
@@ -2067,7 +2138,7 @@ export async function mountScene3d(
   applyCamera();
   updateLod();
   updateStream();
-  plate.update(DISTRICT, plateThicknessFor(view.height));
+  plate.update(CITY, plateThicknessFor(view.height));
   ground.position.y = paperLevelFor(plate.thickness());
   updateLabels();
   onStatus?.("гружу первые тайлы…");
@@ -2104,7 +2175,7 @@ export async function mountScene3d(
       const toCz = center ? center[1] : view.cz;
       const toHeight =
         heightM !== undefined && heightM !== null
-          ? Math.min(6000, Math.max(70, heightM))
+          ? Math.min(MAX_VIEW_HEIGHT, Math.max(70, heightM))
           : view.height;
       startFlight(toCx, toCz, toHeight, 0);
       dirty = true;
@@ -2130,7 +2201,7 @@ export async function mountScene3d(
     },
     zoomBy: (factor) => {
       stopFlight();
-      view.height = Math.min(6000, Math.max(70, view.height * factor));
+      view.height = Math.min(MAX_VIEW_HEIGHT, Math.max(70, view.height * factor));
       dirty = true;
       forceStats = true;
     },
