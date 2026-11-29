@@ -231,6 +231,14 @@ jobs:
         working-directory: web
         run: npm run e2e
 
+      # Диагностика на случай падения: логи Actions закрыты без токена, а
+      # аннотации check-run читаются публично. Печатаем имена упавших тестов
+      # и первые строки их error-context.md.
+      - name: Report failed tests
+        if: failure()
+        working-directory: web
+        run: node scripts/report-e2e-failures.mjs
+
       - name: Publish to gh-pages
         uses: peaceiris/actions-gh-pages@329bcc8f12caed2cefe5a5b80781499a6f3b361b # v4
         with:
