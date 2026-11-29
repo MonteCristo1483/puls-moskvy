@@ -21,6 +21,13 @@ export const INK = "#1A1917";
 export const PAPER = "#F5F2ED";
 
 /**
+ * Подсветка выбранного дома — кислота продукта (`selectedRoof` из
+ * `v2/app/palette-v2.ts`). Один цвет и для контура, и для заливки: владелец
+ * читает выбор как «лайм-цель» и в 2D.
+ */
+export const SELECTION_ACID = "#D4EF4E";
+
+/**
  * Свет стен/крыш: константы, при которых кадр утверждён владельцем (Фаза 0).
  * Шейдер нормирует их на высоту Солнца (см. FRAGMENT) — при опорном солнце
  * формула даёт ровно `uAmbient + uSun·N·L`, то есть прежние пиксели.
@@ -215,4 +222,43 @@ export function createOutlineMaterial(lod: LodUniforms, width: number, height: n
       .replace("dir = normalize( dir );", "dir = normalize( dir + vec2( 1e-6, 0.0 ) );");
   };
   return { material };
+}
+
+/**
+ * Заливка крыши выбранного дома: кислота поверх сцены.
+ *
+ * `depthTest: false` — заливка обязана быть видна и сквозь собственные стены
+ * дома (крыша выше стен, но при наклоне камеры часть пятна уходит за конёк),
+ * `depthWrite: false` — не портит depth-буфер сцены, `transparent` 0.9 —
+ * сквозь заливку читается форма крыши. Порядок отрисовки задаёт объект
+ * (renderOrder 1001), контур — 1002: линия всегда поверх заливки.
+ */
+export function createSelectionFillMaterial(): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    color: new THREE.Color(SELECTION_ACID),
+    transparent: true,
+    opacity: 0.9,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+/**
+ * Контур подсветки: толщина 2,5 CSS px (читается на телефоне), `depthTest:
+ * false` и renderOrder 1002 у объекта — линия поверх домов и заливки. Тот же
+ * LineMaterial, что у контуров тайлов, но независимый: LOD-контур живёт в
+ * шейдере высоты, подсветке это не нужно — она уже в метрах.
+ */
+export function createSelectionLineMaterial(width: number, height: number): LineMaterial {
+  const material = new LineMaterial({
+    color: new THREE.Color(SELECTION_ACID),
+    linewidth: 2.5,
+    worldUnits: false,
+    dashed: false,
+  });
+  material.depthTest = false;
+  material.depthWrite = false;
+  material.resolution.set(width, height);
+  return material;
 }
