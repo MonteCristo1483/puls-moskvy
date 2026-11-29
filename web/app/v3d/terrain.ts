@@ -99,6 +99,79 @@ export const LIGHT = { hemi: 2.073, sun: 1.489 } as const;
 /** Направление солнца — как в Фазе 0 (справа и чуть с севера). */
 export const SUN_DIR = new THREE.Vector3(0.5, 1.15, -1).normalize();
 
+/** sin высоты опорного солнца: по нему нормирован свет при любом часе. */
+export const SUN_BASE_Y = SUN_DIR.y;
+
+/**
+ * Ночь: доля дневной засветки и цвет «бумаги». Днём все множители равны 1 /
+ * дневному цвету, поэтому кадр без `?t=` не меняется ни на пиксель.
+ */
+export const NIGHT = {
+  /** Глухая ночь: небо (hemi) — 5,5 % дневного, фон — «чернильный». */
+  ambient: 0.055,
+  sky: "#11161E",
+  /** Unlit-детали плиты (торец hazard, кромка) ночью гасим до 12 %. */
+  exposure: 0.12,
+  /** Ниже этой высоты Солнца — ночь, выше `dayDeg` — полный день. */
+  duskDeg: -6,
+  dayDeg: 6,
+  /** Прямое Солнце гасим ниже −2° и зажигаем к +2°. */
+  sunOffDeg: -2,
+  sunOnDeg: 2,
+  /** Предел роста прямого света у горизонта (доля от дневного). */
+  maxSunScale: 6.5,
+} as const;
+
+export type SunLighting = {
+  /** Интенсивность неба (HemisphereLight). */
+  hemi: number;
+  /** Интенсивность Солнца (DirectionalLight). */
+  sun: number;
+  /** Доля дневной засветки 0…1. */
+  day: number;
+  /** Ночь 0…1 (1 — глухая): окна, фон, unlit-детали. */
+  night: number;
+  /** Доля неба от дневного (для uAmbient стен). */
+  ambientShare: number;
+  /** Доля прямого света от дневного (для uSun стен). */
+  sunUp: number;
+  /** sin высоты Солнца, не меньше 0.05 — делитель нормировки стен. */
+  sinAlt: number;
+  /** Засветка unlit-деталей (торец/кромка плиты) 0…1. */
+  exposure: number;
+};
+
+/**
+ * Свет по направлению на Солнце. Днём суммы те же, что в Фазе 2:
+ * hemi + sun·sin(alt) = π, поэтому освещённая земля/вода/зелень рендерятся
+ * ровно токенами при ЛЮБОЙ высоте Солнца; крыши и стены нормируются в своём
+ * шейдере тем же способом. Ночью небо гаснет до `NIGHT.ambient`, а прямое
+ * Солнце выключается — тогда картинку держат окна и фон.
+ */
+export function lightingFor(sunDir: THREE.Vector3): SunLighting {
+  const sinAltRaw = THREE.MathUtils.clamp(sunDir.y, -1, 1);
+  const altitudeDeg = (Math.asin(sinAltRaw) * 180) / Math.PI;
+  const day = smoothstep(NIGHT.duskDeg, NIGHT.dayDeg, altitudeDeg);
+  const night = 1 - day;
+  const ambientShare = NIGHT.ambient + (1 - NIGHT.ambient) * day;
+  const sunUp = smoothstep(NIGHT.sunOffDeg, NIGHT.sunOnDeg, altitudeDeg);
+  const hemi = LIGHT.hemi * ambientShare;
+  const sinAlt = Math.max(sinAltRaw, 0.05);
+  // Нормировка на токен: (hemi + sun·sinAlt) = π. У горизонта рост ограничен.
+  const raw = sinAltRaw > 0.02 ? (Math.PI - hemi) / sinAltRaw : 0;
+  const sun = Math.min(raw, LIGHT.sun * NIGHT.maxSunScale) * sunUp;
+  return {
+    hemi,
+    sun,
+    day,
+    night,
+    ambientShare,
+    sunUp,
+    sinAlt,
+    exposure: NIGHT.exposure + (1 - NIGHT.exposure) * day,
+  };
+}
+
 export type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
 
 /* ------------------------------------------------------------------ свет */
@@ -205,6 +278,7 @@ uniform float uBand;
 uniform float uShare;
 uniform float uMin;
 uniform float uMax;
+uniform float uDim;
 
 varying float vU;
 varying float vV;
@@ -228,7 +302,9 @@ void main() {
   float stripe = smoothstep(uBand / uPeriod - aa, uBand / uPeriod + aa, fract(coord));
   float hazard = step(edge, beacon) * stripe;
   vec3 color = mix(uBase, uHazard, hazard);
-  gl_FragColor = vec4(toSrgb(color), 1.0);
+  // Торец не освещается (unlit): ночью его гасит тот же множитель, что и
+  // остальную unlit-обвязку плиты, иначе hazard остаётся дневным пятном.
+  gl_FragColor = vec4(toSrgb(color * uDim), 1.0);
 }
 `;
 
@@ -242,6 +318,11 @@ export type PlateHandle = {
   update: (rect: Rect, thickness: number) => void;
   /** Толщина торца сейчас, м. */
   thickness: () => number;
+  /**
+   * Засветка unlit-обвязки (0…1): торец hazard, светлая кромка и её линия.
+   * 1 — дневной вид по умолчанию; ночью `lightingFor().exposure`.
+   */
+  setExposure: (value: number) => void;
   setResolution: (width: number, height: number) => void;
   dispose: () => void;
 };
@@ -284,6 +365,7 @@ export function createPlate(): PlateHandle {
       uShare: { value: PLATE.hazardShare },
       uMin: { value: PLATE.hazardMin },
       uMax: { value: PLATE.hazardMax },
+      uDim: { value: 1 },
     },
     vertexShader: SIDE_VERTEX,
     fragmentShader: SIDE_FRAGMENT,
@@ -325,6 +407,9 @@ export function createPlate(): PlateHandle {
   /* ------------------------------------------------------------ обновление */
 
   let currentThickness: number = PLATE.thickness;
+  /** Базовые цвета unlit-кромки: экспозиция их только множит (1 — как было). */
+  const rimBase = new THREE.Color(TOKENS.rim);
+  const lineBase = new THREE.Color(TOKENS.rim);
 
   const writeQuad = (
     positions: Float32Array,
@@ -460,6 +545,12 @@ export function createPlate(): PlateHandle {
     line,
     update,
     thickness: () => currentThickness,
+    setExposure: (value) => {
+      const exposure = Math.min(1, Math.max(0, value));
+      sideMaterial.uniforms.uDim.value = exposure;
+      rimMaterial.color.copy(rimBase).multiplyScalar(exposure);
+      lineMaterial.color.copy(lineBase).multiplyScalar(exposure);
+    },
     setResolution: (width, height) => lineMaterial.resolution.set(width, height),
     dispose: () => {
       topGeometry.dispose();

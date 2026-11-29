@@ -15,19 +15,50 @@
 import * as THREE from "three";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { FLOOR_H, WINDOW_CELL_W } from "./geometry";
+import { SUN_BASE_Y, SUN_DIR } from "./terrain";
 
 export const INK = "#1A1917";
 export const PAPER = "#F5F2ED";
 
+/**
+ * Свет стен/крыш: константы, при которых кадр утверждён владельцем (Фаза 0).
+ * Шейдер нормирует их на высоту Солнца (см. FRAGMENT) — при опорном солнце
+ * формула даёт ровно `uAmbient + uSun·N·L`, то есть прежние пиксели.
+ */
+export const WALL_LIGHT = { sun: 0.55, ambient: 0.82 } as const;
+
+/**
+ * Ночное свечение окон: тёплый натриевый свет (линейное значение до sRGB).
+ * Включается только `uWindowNight` — днём 0 и кадр не меняется.
+ */
+export const WINDOW_GLOW = new THREE.Vector3(1.0, 0.72, 0.34).multiplyScalar(0.92);
+
 export type LodUniforms = {
   uHeightMix: { value: number };
   uWindowMix: { value: number };
+  /** Текстура окна (белое поле + тёмный проём) и шаг ячейки в UV. */
+  uMap: { value: THREE.Texture };
+  uWindowScale: { value: THREE.Vector2 };
   /**
    * Масштаб шага окон: 1 — ячейка 2.8×3.0 м как есть; 2 — эффективная ячейка
    * вдвое крупнее (текстура реже), чтобы на телефоне окно читалось ≥4 px.
    * Порог включения считается по ФАКТИЧЕСКОМУ, уже умноженному размеру.
    */
   uWindowStretch: { value: number };
+  /** Направление на Солнце (мировое). */
+  uSunDir: { value: THREE.Vector3 };
+  /** Доля прямого света стен/крыш (дневная = WALL_LIGHT.sun). */
+  uSun: { value: number };
+  /** Доля неба стен/крыш (дневная = WALL_LIGHT.ambient). */
+  uAmbient: { value: number };
+  /** sin высоты опорного солнца — база нормировки. */
+  uSunBaseY: { value: number };
+  /** sin высоты Солнца выбранного часа, ≥0.05. */
+  uSunY: { value: number };
+  /** Ночь 0…1: ночью ячейка окна светится. */
+  uWindowNight: { value: number };
+  /** Цвет свечения окна (линейный). */
+  uWindowGlow: { value: THREE.Vector3 };
 };
 
 const VERTEX = /* glsl */ `
@@ -61,6 +92,10 @@ uniform float uWindowMix;
 uniform vec3 uSunDir;
 uniform float uSun;
 uniform float uAmbient;
+uniform float uSunBaseY;
+uniform float uSunY;
+uniform float uWindowNight;
+uniform vec3 uWindowGlow;
 
 varying vec3 vColor;
 varying vec3 vNormal;
@@ -76,10 +111,19 @@ vec3 toSrgb(vec3 c) {
 
 void main() {
   float ndl = max(dot(normalize(vNormal), uSunDir), 0.0);
-  vec3 base = vColor * (uAmbient + uSun * ndl);
+  // Нормировка на высоту Солнца: крыша (нормаль вверх) получает ровно столько
+  // же, сколько при опорном солнце Фазы 2 (uSunBaseY), стена — честную долю
+  // N·L/sin(alt). Предел 1.25 — чтобы низкое солнце не выбеливало краску.
+  float rel = min(ndl / max(uSunY, 0.05), 1.25);
+  vec3 base = vColor * (uAmbient + uSun * uSunBaseY * rel);
   float cell = texture2D(uMap, vUv * uWindowScale / uWindowStretch).r;
-  base *= mix(1.0, cell, vWindow * uWindowMix);
-  gl_FragColor = vec4(toSrgb(base), 1.0);
+  // vWindow: 1 — стена, 0 — крыша (см. geometry.ts); окна только на стенах.
+  float wall = vWindow * uWindowMix;
+  base *= mix(1.0, cell, wall);
+  // Ночью ячейка окна светится: emissive-вклад сверх затемнённой стены.
+  // Днём uWindowNight = 0 — выражение ровно ноль и кадр не меняется.
+  float glass = clamp((1.0 - cell) / 0.78, 0.0, 1.0) * wall * uWindowNight;
+  gl_FragColor = vec4(toSrgb(base + uWindowGlow * glass), 1.0);
 }
 `;
 
@@ -111,16 +155,20 @@ export type FillMaterial = {
 };
 
 export function createFillMaterial(windowTexture: THREE.Texture): FillMaterial {
-  const uniforms = {
+  const uniforms: LodUniforms = {
     uHeightMix: { value: 1 },
     uWindowMix: { value: 0 },
     uWindowStretch: { value: 1 },
     uMap: { value: windowTexture },
     uWindowScale: { value: new THREE.Vector2(1 / WINDOW_CELL_W, 1 / FLOOR_H) },
     // Солнце Фазы 0: справа и чуть с севера. Шейдер считает в мире.
-    uSunDir: { value: new THREE.Vector3(0.5, 1.15, -1).normalize() },
-    uSun: { value: 0.55 },
-    uAmbient: { value: 0.82 },
+    uSunDir: { value: SUN_DIR.clone() },
+    uSun: { value: WALL_LIGHT.sun },
+    uAmbient: { value: WALL_LIGHT.ambient },
+    uSunBaseY: { value: SUN_BASE_Y },
+    uSunY: { value: SUN_BASE_Y },
+    uWindowNight: { value: 0 },
+    uWindowGlow: { value: WINDOW_GLOW.clone() },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
