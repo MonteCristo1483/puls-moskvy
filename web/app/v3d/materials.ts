@@ -22,6 +22,12 @@ export const PAPER = "#F5F2ED";
 export type LodUniforms = {
   uHeightMix: { value: number };
   uWindowMix: { value: number };
+  /**
+   * Масштаб шага окон: 1 — ячейка 2.8×3.0 м как есть; 2 — эффективная ячейка
+   * вдвое крупнее (текстура реже), чтобы на телефоне окно читалось ≥4 px.
+   * Порог включения считается по ФАКТИЧЕСКОМУ, уже умноженному размеру.
+   */
+  uWindowStretch: { value: number };
 };
 
 const VERTEX = /* glsl */ `
@@ -50,6 +56,7 @@ void main() {
 const FRAGMENT = /* glsl */ `
 uniform sampler2D uMap;
 uniform vec2 uWindowScale;
+uniform float uWindowStretch;
 uniform float uWindowMix;
 uniform vec3 uSunDir;
 uniform float uSun;
@@ -70,7 +77,7 @@ vec3 toSrgb(vec3 c) {
 void main() {
   float ndl = max(dot(normalize(vNormal), uSunDir), 0.0);
   vec3 base = vColor * (uAmbient + uSun * ndl);
-  float cell = texture2D(uMap, vUv * uWindowScale).r;
+  float cell = texture2D(uMap, vUv * uWindowScale / uWindowStretch).r;
   base *= mix(1.0, cell, vWindow * uWindowMix);
   gl_FragColor = vec4(toSrgb(base), 1.0);
 }
@@ -107,6 +114,7 @@ export function createFillMaterial(windowTexture: THREE.Texture): FillMaterial {
   const uniforms = {
     uHeightMix: { value: 1 },
     uWindowMix: { value: 0 },
+    uWindowStretch: { value: 1 },
     uMap: { value: windowTexture },
     uWindowScale: { value: new THREE.Vector2(1 / WINDOW_CELL_W, 1 / FLOOR_H) },
     // Солнце Фазы 0: справа и чуть с севера. Шейдер считает в мире.

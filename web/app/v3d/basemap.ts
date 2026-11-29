@@ -26,11 +26,21 @@ export const BASEMAP_MAX_ZOOM = 14;
 /** Многоугольник зелени/воды: оболочка + дырки (острова, дворы). */
 export type Area = { outer: XY[]; holes: XY[][] };
 
+/**
+ * Осевая линия дороги в метрах сцены. Ширина — по `cls` (исходный highway
+ * из свойства roadclass), см. ROAD_HALF в roads.ts.
+ */
+export type RoadLine = { pts: XY[]; cls: string };
+
 export type BasemapAreas = {
   water: Area[];
   green: Area[];
+  /** Дороги: Lines из source-layer `road` (проверено по тайлам z10–z14). */
+  roads: RoadLine[];
   /** Пиксели-вершины исходных колец — для бюджета буфера. */
   points: number;
+  /** Точки осевых линий дорог — отдельно: у них своя геометрия. */
+  roadPoints: number;
 };
 
 export function createBasemapArchive(): PMTiles {
@@ -140,7 +150,43 @@ function parseLayer(tile: VectorTile, name: string, z: number, tx: number, ty: n
   return points;
 }
 
-/** Разбор тайла basemap: только вода и зелень, в метрах сцены. */
+/**
+ * Дороги — LineString (тип 2), по одной фиче на участок улицы; в свойствах
+ * `roadclass` (motorway…pedestrian) задаёт ширину. MultiLineString приходит
+ * несколькими geometry-кольцами одной фичи — каждое отдельная лента.
+ */
+function parseRoadLayer(tile: VectorTile, z: number, tx: number, ty: number): { roads: RoadLine[]; points: number } {
+  const layer = tile.layers.road;
+  if (!layer) return { roads: [], points: 0 };
+  const extent = layer.extent || TILE_EXTENT;
+  const roads: RoadLine[] = [];
+  let points = 0;
+  for (let i = 0; i < layer.length; i++) {
+    const feature = layer.feature(i);
+    if (feature.type !== 2) continue; // 2 = LineString
+    const geometry = feature.loadGeometry();
+    const cls = String(feature.properties?.roadclass ?? feature.properties?.class ?? "");
+    for (const raw of geometry) {
+      if (raw.length < 2) continue;
+      const pts = raw.map((p) => tilePointToMeters(z, tx, ty, extent, p.x, p.y));
+      const box = bboxOf(raw.map((p) => [p.x, p.y] as XY));
+      if (isBufferCopy(box, extent)) continue;
+      // Совпавшие подряд точки (после округления) дают нулевой сегмент.
+      const clean: XY[] = [];
+      for (const point of pts) {
+        const last = clean[clean.length - 1];
+        if (last && Math.abs(last[0] - point[0]) < 0.05 && Math.abs(last[1] - point[1]) < 0.05) continue;
+        clean.push(point);
+      }
+      if (clean.length < 2) continue;
+      roads.push({ pts: clean, cls });
+      points += clean.length;
+    }
+  }
+  return { roads, points };
+}
+
+/** Разбор тайла basemap: вода, зелень и дороги, в метрах сцены. */
 export function parseBasemapTile(data: ArrayBuffer, z: number, tx: number, ty: number): BasemapAreas {
   const tile = new VectorTile(new PbfReader(data));
   const water: Area[] = [];
@@ -148,7 +194,8 @@ export function parseBasemapTile(data: ArrayBuffer, z: number, tx: number, ty: n
   let points = 0;
   points += parseLayer(tile, "water", z, tx, ty, water);
   points += parseLayer(tile, "green", z, tx, ty, green);
-  return { water, green, points };
+  const { roads, points: roadPoints } = parseRoadLayer(tile, z, tx, ty);
+  return { water, green, roads, points, roadPoints };
 }
 
 /* -------------------------------------------------------------- геометрия */

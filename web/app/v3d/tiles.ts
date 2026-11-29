@@ -50,6 +50,21 @@ export type Building = {
   polys: Poly[];
   /** Площадь застройки, м². */
   area: number;
+  /** Центр пятна (средневзвешенный по площади), метры сцены. */
+  center: XY;
+  /** Габарит пятна, метры сцены: [minX, minZ, maxX, maxZ] — для тапа. */
+  bbox: [number, number, number, number];
+  /** Адрес из тайла (тот же, что в карточке движка), null — нет свойства. */
+  address: string | null;
+  /** Индекс окружения из тайла, null — нет свойства. */
+  index: number | null;
+  /** Год постройки из тайла, null — нет свойства. */
+  year: number | null;
+  /**
+   * `is_home` из тайла: true/false — свойство есть; null — архива без него.
+   * Для карточки это важно: без свойства нельзя честно отличить нежилое.
+   */
+  isHome: boolean | null;
 };
 
 export function createArchive(): PMTiles {
@@ -76,7 +91,7 @@ const centroidOf = (pts: XY[]): XY => {
   return [x / pts.length, z / pts.length];
 };
 
-const pointInRing = (x: number, z: number, pts: XY[]): boolean => {
+export const pointInRing = (x: number, z: number, pts: XY[]): boolean => {
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
     const [xi, zi] = pts[i];
@@ -84,6 +99,23 @@ const pointInRing = (x: number, z: number, pts: XY[]): boolean => {
     if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
+};
+
+/** Кратчайшее расстояние от точки до рёбер кольца, м (для тапа по стене). */
+export const ringEdgeDistance = (x: number, z: number, pts: XY[]): number => {
+  let best = Infinity;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [x0, z0] = pts[j];
+    const [x1, z1] = pts[i];
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / len2)) : 0;
+    const px = x0 + dx * t;
+    const pz = z0 + dz * t;
+    best = Math.min(best, Math.hypot(x - px, z - pz));
+  }
+  return best;
 };
 
 /** MVT: кольца одного полигона идут подряд, дырки — после оболочки. */
@@ -205,11 +237,59 @@ export function parseTile(data: ArrayBuffer, z: number, tx: number, ty: number):
     const height =
       Number.isFinite(rawHeight) && rawHeight > 0 ? Math.min(rawHeight, MAX_HEIGHT) : DEFAULT_HEIGHT;
     const id = Number(feature.id);
+    const properties = feature.properties as {
+      address?: unknown;
+      year?: unknown;
+      index?: unknown;
+      is_home?: unknown;
+    };
+    const numeric = (value: unknown): number | null => {
+      if (value === null || value === undefined || value === "") return null;
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+    const rawHome = properties.is_home;
+    // Тайл может не нести is_home вовсе: это данные архива, а не наше решение.
+    const isHome =
+      rawHome === undefined || rawHome === null
+        ? null
+        : rawHome === true || rawHome === 1 || rawHome === "1" || rawHome === "true";
+    const address =
+      typeof properties.address === "string" && properties.address.trim().length > 0
+        ? properties.address
+        : null;
+    let cx = 0;
+    let cz = 0;
+    let weighted = 0;
+    let minX = Infinity;
+    let minZ = Infinity;
+    let maxX = -Infinity;
+    let maxZ = -Infinity;
+    for (const poly of polys) {
+      const polyArea = Math.abs(ringArea2(poly.outer.pts));
+      const [px, pz] = centroidOf(poly.outer.pts);
+      cx += px * polyArea;
+      cz += pz * polyArea;
+      weighted += polyArea;
+      for (const [x, z] of poly.outer.pts) {
+        minX = Math.min(minX, x);
+        minZ = Math.min(minZ, z);
+        maxX = Math.max(maxX, x);
+        maxZ = Math.max(maxZ, z);
+      }
+    }
+    const center: XY = weighted > 0 ? [cx / weighted, cz / weighted] : [box[0], box[1]];
     out.push({
       id: Number.isFinite(id) && id > 0 ? id : Math.round(area * 1000 + box[0]),
       height,
       polys,
       area,
+      center,
+      bbox: [minX, minZ, maxX, maxZ],
+      address,
+      index: numeric(properties.index),
+      year: numeric(properties.year),
+      isHome,
     });
   }
 
