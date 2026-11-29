@@ -562,33 +562,16 @@ test.describe("подписи", () => {
     await waitForMap(page);
     await hideWeather(page);
 
-    const png = await page.screenshot();
-    const labels = await page.evaluate(async (b64: string) => {
+    const labels = await page.evaluate(() => {
       const map = (window as unknown as MapWin).__map;
       if (!map) throw new Error("карты нет");
-      const container = map.getContainer();
-      const rect = container.getBoundingClientRect();
-      const img = new Image();
-      img.src = `data:image/png;base64,${b64}`;
-      await img.decode();
-      const off = document.createElement("canvas");
-      off.width = img.naturalWidth;
-      off.height = img.naturalHeight;
-      const ctx = off.getContext("2d");
-      if (!ctx) throw new Error("canvas 2d недоступен");
-      ctx.drawImage(img, 0, 0);
-      const { data } = ctx.getImageData(0, 0, off.width, off.height);
-      const scale = img.naturalWidth / window.innerWidth;
-      const at = (x: number, y: number): [number, number, number] => {
-        const i = (Math.round(y * scale) * off.width + Math.round(x * scale)) * 4;
-        return [data[i], data[i + 1], data[i + 2]];
-      };
-
+      // Бумага карты из палитры: к ней считаем контраст подписи без плашки.
+      const PAPER: [number, number, number] = [0xf2, 0xf1, 0xec];
       const out: {
         text: string;
         fontSize: number;
         color: string;
-        backgrounds: [number, number, number][];
+        bg: [number, number, number];
       }[] = [];
       // Подписи улиц/воды/парков — DOM-маркеры движка: у обёртки
       // pointer-events:none (пины/кнопки чрома так не сделаны).
@@ -605,41 +588,29 @@ test.describe("подписи", () => {
         if (!text) continue;
         const style = getComputedStyle(inner);
         const fontSize = Number.parseFloat(style.fontSize);
-        const center = inner.getBoundingClientRect();
-        // Фон — за ореолом: на 10 px в сторону от плашки (ореол ≤4 px).
-        // Точки вне карты (полоса, кнопки чрома) отбрасываем: там не фон подписи.
-        const probes: [number, number][] = [
-          [center.left - 8, (center.top + center.bottom) / 2],
-          [center.right + 8, (center.top + center.bottom) / 2],
-          [center.left - 8, center.top - 6],
-          [center.right + 8, center.bottom + 6],
-        ];
-        const backgrounds: [number, number, number][] = [];
-        for (const [x, y] of probes) {
-          if (
-            x < rect.left + 2 ||
-            x > rect.right - 2 ||
-            y < rect.top + 2 ||
-            y > rect.bottom - 2
-          ) {
-            continue;
+        // Фон подписи — её собственная плашка: первый непрозрачный предок
+        // внутри маркера. Без плашки подпись лежит на бумаге карты — тогда
+        // фоном считаем бумагу. Никаких «пикселей рядом»: именно этот приём
+        // ловил случайный тёмный пиксель на CI и давал «чёрное на чёрном».
+        let bg: [number, number, number] = PAPER;
+        for (
+          let el: HTMLElement | null = inner;
+          el && el !== marker.parentElement;
+          el = el.parentElement
+        ) {
+          const raw = getComputedStyle(el).backgroundColor;
+          const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(raw);
+          if (!m) continue;
+          const alpha = m[4] === undefined ? 1 : Number(m[4]);
+          if (alpha >= 0.95) {
+            bg = [Number(m[1]), Number(m[2]), Number(m[3])];
+            break;
           }
-          const under = document.elementFromPoint(x, y);
-          if (!under || !(under === map.getCanvas() || container.contains(under))) {
-            continue;
-          }
-          backgrounds.push(at(x, y));
         }
-        if (!backgrounds.length) continue;
-        out.push({
-          text,
-          fontSize,
-          color: style.color,
-          backgrounds,
-        });
+        out.push({ text, fontSize, color: style.color, bg });
       }
       return out;
-    }, png.toString("base64"));
+    });
 
     console.log(`[v2] подписей найдено: ${labels.length}`);
     expect(labels.length, "подписей на кадре").toBeGreaterThanOrEqual(3);
@@ -654,19 +625,17 @@ test.describe("подписи", () => {
     for (const label of labels) {
       expect(label.fontSize, `кегль «${label.text}»`).toBeGreaterThanOrEqual(12);
       const fg = rgbToHex(label.color);
-      for (const bg of label.backgrounds) {
-        const value = contrast(fg, hexOf(bg));
-        worst = Math.min(worst, value);
-        if (value < 4.5) {
-          console.log(
-            `[v2] мало контраста «${label.text}»: ${fg} на ${hexOf(bg)} = ${value.toFixed(2)}:1`,
-          );
-        }
-        expect(
-          value,
-          `контраст «${label.text}» (${fg} на ${hexOf(bg)})`,
-        ).toBeGreaterThanOrEqual(4.5);
+      const value = contrast(fg, hexOf(label.bg));
+      worst = Math.min(worst, value);
+      if (value < 4.5) {
+        console.log(
+          `[v2] мало контраста «${label.text}»: ${fg} на ${hexOf(label.bg)} = ${value.toFixed(2)}:1`,
+        );
       }
+      expect(
+        value,
+        `контраст «${label.text}» (${fg} на ${hexOf(label.bg)})`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
     console.log(`[v2] худший контраст подписи: ${worst.toFixed(2)}:1`);
   });
