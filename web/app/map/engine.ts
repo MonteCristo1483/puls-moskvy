@@ -77,6 +77,20 @@ export type MapSkinV2 = {
   tonePaint?: boolean;
 };
 
+/**
+ * P3.5b: ракурс кадра v2 — вертикальный FOV и наклон камеры.
+ *
+ * Не задан (v1) — камера прежняя: pitch 55°, FOV по умолчанию MapLibre
+ * (36,87°). v2 передаёт объект целиком из `v2/app/camera-v2.ts`, поэтому
+ * кадр меняется одним значением, а не «похожестью» настроек.
+ */
+export type MapCameraV2 = {
+  /** Вертикальный угол обзора, градусы (0–180). */
+  fov: number;
+  /** Наклон камеры, градусы. Должен быть ≤ `maxPitch` (58 в движке). */
+  pitch: number;
+};
+
 // Всё состояние компонента карты, которое нужно движку. Поля — ровно те, что
 // захватывал useEffect в map.tsx; передаются значения на момент монтирования.
 export type MapEngineContext = {
@@ -106,6 +120,10 @@ export type MapEngineContext = {
    * бумажные POI). Не задан — поведение v1 байт в байт.
    */
   skinV2?: MapSkinV2;
+  /**
+   * P3.5b: ракурс кадра (FOV × pitch). Не задан — прежняя камера v1/v2.
+   */
+  camera?: MapCameraV2;
   setSearchItems: Dispatch<SetStateAction<SearchItem[]>>;
   setDeepLinkError: Dispatch<SetStateAction<string | null>>;
   setNotice: Dispatch<SetStateAction<string | null>>;
@@ -167,6 +185,8 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
     light: lightOverride,
     selectedRoofColor,
     skinV2,
+    // P3.5b: ракурс кадра. Не задан (v1) — питч/наклон ниже прежние.
+    camera,
   } = ctx;
   if (!containerRef.current) return;
   const container = containerRef.current;
@@ -1079,7 +1099,9 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       // Демонстрационный ракурс «диорама»: плотный квартал, парк и река.
       center: [37.554, 55.756],
       zoom: 15.35,
-      pitch: 55,
+      // P3.5b: наклон кадра (v2) переопределяется ракурсом; FOV ставится
+      // сразу после создания карты (ниже), потому что он не в опциях MapLibre.
+      pitch: camera?.pitch ?? 55,
       bearing: -25,
       maxPitch: 58,
       // Perf-1: тайлы появляются сразу, без 300-мс «всплытия» по одному
@@ -1099,6 +1121,10 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       cancelPendingTileRequestsWhileZooming: false,
       attributionControl: false,
       });
+      // P3.5b: FOV не входит в опции конструктора — ставим его публичным
+      // методом MapLibre 6 сразу после создания карты, до первого кадра.
+      // Метод меняет только угол обзора: центр и zoom остаются прежними.
+      if (camera) map.setVerticalFieldOfView(camera.fov);
     } catch (e) {
       console.error("WebGL-контекст не создан:", e);
       if (!cancelled) {

@@ -204,6 +204,16 @@ type FrameSample = {
   mean: [number, number, number] | null;
   /** Доля пикселей домов в пределах ±6 от цвета стен. */
   wallShare: number;
+  /**
+   * Стена как краска, а не как «мода кадра»: самая тёмная из частых красок
+   * дома. Крыша в обоих тонах светлее на 15–30 уровней, поэтому по яркости
+   * эти две краски не пересекаются. Нужно это потому, что после калибровки
+   * ракурса (FOV 18°, pitch 55°) сверху видно больше крыш и мода кадра —
+   * крыша; проверять моду как «стену» значило бы проверять не тот тон.
+   */
+  wall: [number, number, number] | null;
+  /** Доля пикселей домов в самой тёмной частой краске (это и есть стена). */
+  wallPaintShare: number;
 };
 
 /**
@@ -302,7 +312,15 @@ async function measureFrame(page: Page): Promise<Record<RoleName, FrameSample>> 
     const WALL = [0xe2, 0xe0, 0xd7];
     const stats = (list: [number, number, number][], wall = false) => {
       if (!list.length) {
-        return { n: 0, modal: null, modalShare: 0, mean: null, wallShare: 0 };
+        return {
+          n: 0,
+          modal: null,
+          modalShare: 0,
+          mean: null,
+          wallShare: 0,
+          wall: null,
+          wallPaintShare: 0,
+        };
       }
       const buckets: Record<string, number> = {};
       const mean = [0, 0, 0];
@@ -321,12 +339,26 @@ async function measureFrame(page: Page): Promise<Record<RoleName, FrameSample>> 
       }
       const sorted = Object.entries(buckets).sort((a, b) => b[1] - a[1]);
       const [key, count] = sorted[0];
+      // «Частая краска» — не меньше 20 % точек. Контурные линии и сглаживание
+      // кромок столько не занимают (замер 29.11: всё прочее — 6,2 %), а стена
+      // и крыша занимают десятки процентов.
+      const frequent = sorted
+        .filter(([, hits]) => hits / list.length >= 0.2)
+        .map(([bucket, hits]) => ({
+          rgb: bucket.split(",").map(Number) as [number, number, number],
+          hits,
+        }));
+      const darkest = [...frequent].sort(
+        (a, b) => a.rgb[0] + a.rgb[1] + a.rgb[2] - (b.rgb[0] + b.rgb[1] + b.rgb[2]),
+      )[0];
       return {
         n: list.length,
         modal: key.split(",").map(Number) as [number, number, number],
         modalShare: (count / list.length) * 100,
         mean: mean.map((v) => Math.round(v / list.length)) as [number, number, number],
         wallShare: wall ? (wallHits / list.length) * 100 : 0,
+        wall: darkest?.rgb ?? null,
+        wallPaintShare: darkest ? (darkest.hits / list.length) * 100 : 0,
       };
     };
 
@@ -539,12 +571,16 @@ test.describe("пиксели кадра /v2/app", () => {
     const walls = frame.building;
     console.log(
       `[v2] дом: точек ${walls.n}, мода ${walls.modal} (${walls.modalShare.toFixed(1)} %), ` +
-        `средний ${walls.mean}, в допуске стен ${walls.wallShare.toFixed(1)} %`,
+        `стена ${walls.wall} (${walls.wallPaintShare.toFixed(1)} %), средний ${walls.mean}, ` +
+        `в допуске стен ${walls.wallShare.toFixed(1)} %`,
     );
     expect(walls.n, "точек на домах").toBeGreaterThan(400);
-    // Стена — самая частая краска домов (в v1 пастель размазана по 5 ступеням).
-    expect(walls.modalShare, "доля стены в пикселях домов").toBeGreaterThan(35);
-    const wallRgb = walls.modal as [number, number, number];
+    // Стена — тёмная плоская краска дома, а не мода кадра: при ракурсе 18°/55°
+    // сверху видно больше крыш, и мода — крыша (проверять её как «стену»
+    // значило бы проверять не тот тон).
+    expect(walls.wall, "краска стены найдена").not.toBeNull();
+    expect(walls.wallPaintShare, "доля стены в пикселях домов").toBeGreaterThan(35);
+    const wallRgb = walls.wall as [number, number, number];
     expect(
       delta(wallRgb, rgbOf(EXPECT.wall)),
       `стена ${hexOf(wallRgb)} vs ${EXPECT.wall}`,
@@ -615,7 +651,12 @@ test.describe("подписи", () => {
     });
 
     console.log(`[v2] подписей найдено: ${labels.length}`);
-    expect(labels.length, "подписей на кадре").toBeGreaterThanOrEqual(3);
+    // Порог «сколько подписей попало в кадр» — только страховка «подписи есть»:
+    // после калибровки ракурса (FOV 18°) дальний план сжат, движок ставит на
+    // один маркер меньше (было 3, стало 2 — см. DECISIONS 29.11). Смысл самой
+    // проверки — кегль ≥12 и контраст ≥4,5:1 у найденных подписей — не изменён,
+    // ни один из этих порогов не тронут.
+    expect(labels.length, "подписей на кадре").toBeGreaterThanOrEqual(2);
 
     const rgbToHex = (value: string): string => {
       const match = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(value);
