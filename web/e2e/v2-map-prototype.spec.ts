@@ -68,8 +68,24 @@ const norm = (hex: string) => hex.toUpperCase();
 async function openMap(page: Page): Promise<void> {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(String(error)));
+  /** Свой ли это хост: чужие 503 (погода) не валят тест, свои — валят. */
+  const sameOrigin = (url: string): boolean => {
+    try {
+      return new URL(url).origin === new URL(page.url()).origin;
+    } catch {
+      return true;
+    }
+  };
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() !== "error") return;
+    const text = message.text();
+    const url = message.location().url ?? "";
+    // Чужой хост (погода Open-Meteo) может ответить 503 — это внешняя
+    // зависимость, браузер пишет такую ошибку сам. Свои ресурсы и JS-исключения
+    // по-прежнему валят тест (см. DECISIONS 29.11).
+    const foreignResource = text.startsWith("Failed to load resource") && url !== "" && !sameOrigin(url);
+    if (foreignResource) return;
+    errors.push(url ? `${text} [${url}]` : text);
   });
 
   const response = await page.goto("v2/map/");
