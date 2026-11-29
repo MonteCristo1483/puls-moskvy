@@ -61,12 +61,14 @@ import {
   plateBoundsOf,
   plateSpanOf,
   plateThicknessFor,
+  testPlateMask,
   type PlateHandle,
   type PlateRings,
   type Rect,
   type SunLighting,
 } from "./terrain";
 import { CITY_OUTLINE_RINGS } from "./city-outline";
+import { cityContains } from "./city-mask";
 import {
   ROAD_CASING_MIN_M,
   ROAD_MIN_PX,
@@ -151,14 +153,16 @@ const MAX_IN_FLIGHT = 3;
  * Источник: `web/public/data/moskva-outline.geojson` (FeatureCollection, Polygon,
  * один внешний ринг, 2 289 точек, координаты [lon, lat]). bbox ринга —
  * lon 36.8031012…37.9674277, lat 55.1421745…55.9577717. Москва не односвязная:
- * в файле только основной ринг, эксклавы (Зеленоград 36,88 км², Восточный, юг
- * Бекасово) поднимают север до lat 56.0212238 — поэтому bbox города
+ * в файле только основной ринг, эксклавы (Зеленоград 36,93 км², Восточный,
+ * юг Бекасово) поднимают север до lat 56.0212238 — поэтому bbox города
  * lon 36.8031012…37.9674277, lat 55.1421745…56.0212238, то есть 72,9 × 97,2 км
- * (7 081 км²). Без эксклавов дома Зеленограда оказались бы «за пределами города».
+ * (7 081 км²).
  *
- * Область прямоугольная ВРЕМЕННО: контур (не bbox) и пропорции торца плиты —
- * следующий блок. Прямоугольник нужен и маскам земли/воды/дорог, и плите: они
- * принимают Rect, а по контуру вода и зелень пропали бы.
+ * Прямоугольник здесь остался только как ГРУБЫЙ отсев тайлов (`inCity`): тайл
+ * грузим, если он задевает bbox города. Всё, что рисуется, режется точным
+ * контуром: дома — point-in-polygon центра (`city-mask.ts`), заливки и дороги —
+ * stencil-маской плиты (`terrain.ts`). Сама плита — контур с эксклавами
+ * (`CITY_OUTLINE_RINGS`).
  */
 const CITY_BBOX_LONLAT = {
   minLon: 36.8031012,
@@ -186,14 +190,15 @@ const CITY: Rect = (() => {
 })();
 
 /**
- * Точка в области города: за ней домов нет, поэтому камеру туда не ведём.
+ * Точка в городе: за контуром домов нет, поэтому камеру туда не ведём.
  * Ручка нужна вызывающей странице: поиск и deep link живут в градусах, а
- * CITY — в метрах сцены, и только сцена знает свои границы (пока bbox города;
- * контур — следующий блок).
+ * контур — в метрах сцены, и только сцена знает свою границу. Проверка — по
+ * тому же контуру, что фильтр домов и маска плиты: если дом отброшен как
+ * «вне контура», ссылка на него честно получает «вне плиты», а не «не найден».
  */
 export function isInSceneCity(lon: number, lat: number): boolean {
   const [x, z] = metersAt(lon, lat);
-  return x > CITY.minX && x < CITY.maxX && z > CITY.minZ && z < CITY.maxZ;
+  return cityContains(x, z);
 }
 
 const smoothstep = (edge0: number, edge1: number, x: number): number => {
@@ -220,6 +225,8 @@ const avg = (values: number[]): number =>
 
 export type Scene3dStats = {
   buildings: number;
+  /** Домов отброшено как «вне контура» в загруженных тайлах (центр снаружи). */
+  buildingsDropped: number;
   noRoof: number;
   tiles: number;
   tilesLoading: number;
@@ -295,6 +302,45 @@ export type MeasureResult = {
   platePx: number;
   hazardPx: number;
   labelsVisible: number;
+};
+
+/** Заливка в кадре: вся площадь и её часть вне контура. */
+export type Scene3dFillReport = {
+  /** Все треугольники заливки в кадре, км². */
+  allKm2: number;
+  /** Внутри контура (её и видно после маски), км². */
+  insideKm2: number;
+  /** Вне контура (до маски рисовалась на бумаге), км². */
+  outsideKm2: number;
+  /** Доля кадра, %: все / внутри. */
+  allSharePct: number;
+  insideSharePct: number;
+  /** Доля площади заливки, лежавшая вне контура, % от всей. */
+  outsideOfFillPct: number;
+};
+
+/**
+ * Отчёт «контур против кадра» — для скриптов приёмки и отчёта, не для HUD.
+ * Дома считаются по центрам внутри четырёхугольника земли под кадром,
+ * заливки — по треугольникам загруженных тайлов с центром в кадре.
+ */
+export type Scene3dContourReport = {
+  heightM: number;
+  /** Площадь земли под кадром (параллелограмм, не bbox), км². */
+  frameKm2: number;
+  rings: number;
+  buildings: {
+    inside: number;
+    outside: number;
+    total: number;
+    outsidePct: number;
+    /** В загруженных тайлах: нарисовано / отброшено контуром. */
+    tilesInside: number;
+    tilesOutside: number;
+  };
+  green: Scene3dFillReport;
+  water: Scene3dFillReport;
+  roads: Scene3dFillReport;
 };
 
 export type TileTimings = {
@@ -409,6 +455,8 @@ export type Scene3dHandle = {
     camera: THREE.OrthographicCamera;
     renderer: THREE.WebGLRenderer;
     lod: LodUniforms;
+    /** Отчёт «контур против кадра»: дома и заливки (для скриптов приёмки). */
+    contour: () => Scene3dContourReport;
   };
 };
 
@@ -434,6 +482,10 @@ type TileEntry = {
   parseMs: number;
   buildMs: number;
   count: number;
+  /** Домов, центр которых вне контура: в геометрию не идут (для отчёта). */
+  dropped: number;
+  /** Центры отброшенных домов [x, z, …] — только под ?debug=1. */
+  droppedCenters: Float64Array | null;
   bytes: number;
   noRoof: number;
   flat: boolean | null;
@@ -550,7 +602,14 @@ export async function mountScene3d(
   const archive: PMTiles = createArchive();
   const basemapArchive: PMTiles = createBasemapArchive();
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: "high-performance",
+    // Stencil-маска контура: верх плиты пишет 1 внутри колец, заливки и дороги
+    // рисуются только по этой маске (см. terrain.ts → writePlateMask).
+    stencil: true,
+  });
   renderer.setClearColor(new THREE.Color(TOKENS.land), 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
@@ -582,11 +641,13 @@ export async function mountScene3d(
   const plate: PlateHandle = createPlate();
   scene.add(ground, plate.group);
 
-  // Маски земли/воды/дорог по bbox города: ВРЕМЕННО прямоугольные, как и
-  // область. Прямоугольник шире города, поэтому заливки не обрезаются по
-  // контуру — воду и зелень не теряем; контурная маска — следующий блок.
+  // Маски земли/воды/дорог: прямоугольник области — грубый отсев (дешевле
+  // stencil-теста), stencil-маска плиты — точная кромка контура и эксклавов.
+  // Раньше прямоугольник был единственной маской, и заливки висели над бумагой.
   const greenMaterial = createAreaMaterial(TOKENS.green, CITY);
   const waterMaterial = createAreaMaterial(TOKENS.water, CITY);
+  testPlateMask(greenMaterial);
+  testPlateMask(waterMaterial);
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 60000);
   camera.up.set(0, 1, 0);
@@ -1019,22 +1080,21 @@ export async function mountScene3d(
         } catch (error) {
           console.warn("[city] тайл не разобран", entry.key, error);
         }
-        // Область города: дома с центром снаружи не строим — за кромкой бумага.
-        // Границей служит bbox города (контур — следующий блок); центр пятна —
-        // среднее по кольцу, как и раньше.
+        // Город по контуру: дом, чей центр вне основного ринга и вне эксклавов,
+        // в геометрию не идёт вовсе — за кромкой плиты бумага и город не стоит
+        // выступами. Центр уже посчитан в parseTile (средневзвешенный по
+        // площади пятна), так что дополнительных проходов по кольцу нет.
+        let dropped = 0;
+        const droppedCenters: number[] | null = debugMode ? [] : null;
         buildings = buildings.filter((building) => {
-          const ring = building.polys[0]?.outer.pts;
-          if (!ring || ring.length === 0) return false;
-          let sumX = 0;
-          let sumZ = 0;
-          for (const [x, z] of ring) {
-            sumX += x;
-            sumZ += z;
-          }
-          const cx = sumX / ring.length;
-          const cz = sumZ / ring.length;
-          return cx > CITY.minX && cx < CITY.maxX && cz > CITY.minZ && cz < CITY.maxZ;
+          const [cx, cz] = building.center;
+          if (cityContains(cx, cz)) return true;
+          dropped++;
+          droppedCenters?.push(cx, cz);
+          return false;
         });
+        entry.dropped = dropped;
+        entry.droppedCenters = droppedCenters ? Float64Array.from(droppedCenters) : null;
         entry.parseMs = performance.now() - parseStart;
         timings.parse.push(entry.parseMs);
         entry.buildings = buildings;
@@ -1160,6 +1220,8 @@ export async function mountScene3d(
         parseMs: 0,
         buildMs: 0,
         count: 0,
+        dropped: 0,
+        droppedCenters: null,
         bytes: 0,
         noRoof: 0,
         flat: null,
@@ -1367,6 +1429,7 @@ export async function mountScene3d(
 
   const totals = () => {
     let buildings = 0;
+    let dropped = 0;
     let bytes = 0;
     let ready = 0;
     let loading = 0;
@@ -1382,13 +1445,16 @@ export async function mountScene3d(
         noRoof += entry.noRoof;
         ready++;
       } else loading++;
+      // Отброшенные контуром дома — в счёт даже пока тайл ещё строится:
+      // иначе HUD показывал бы их «пропавшими» на время сборки.
+      dropped += entry.dropped;
       greenPolys += entry.greenPolys;
       waterPolys += entry.waterPolys;
       roads += entry.roads;
       roadBytes += entry.roadBytes;
       bytes += entry.baseBytes;
     }
-    return { buildings, bytes, ready, loading, noRoof, greenPolys, waterPolys, roads, roadBytes };
+    return { buildings, dropped, bytes, ready, loading, noRoof, greenPolys, waterPolys, roads, roadBytes };
   };
 
   /** Экранные размеры плиты: торец и период hazard-полос, CSS px. */
@@ -1412,7 +1478,7 @@ export async function mountScene3d(
   };
 
   const snapshot = (): Scene3dStats => {
-    const { buildings, bytes, ready, loading, noRoof, greenPolys, waterPolys, roads, roadBytes } = totals();
+    const { buildings, dropped, bytes, ready, loading, noRoof, greenPolys, waterPolys, roads, roadBytes } = totals();
     const info = renderer.info;
     const frameMs = avg(frameDts);
     const metrics = plateMetrics();
@@ -1420,6 +1486,7 @@ export async function mountScene3d(
     hazardPx = metrics.hazard;
     return {
       buildings,
+      buildingsDropped: dropped,
       noRoof,
       tiles: ready,
       tilesLoading: loading,
@@ -1455,6 +1522,144 @@ export async function mountScene3d(
       labelsVisible,
       bufferMB: round(bytes / 1024 / 1024, 1),
       heapMB: heapSize(),
+    };
+  };
+
+  /**
+   * Отчёт приёмки: контур против кадра. Ничего не рисует и в кадре не стоит —
+   * вызывается только скриптами (`window.__probe3dCity.debug.contour()`).
+   * Дома — по центрам в четырёхугольнике земли под кадром; заливки — по
+   * треугольникам загруженных тайлов, центр которых попал в кадр. «Вне
+   * контура» — тот же cityContains, что фильтр домов и stencil-маска плиты.
+   */
+  const contourReport = (): Scene3dContourReport => {
+    const [q0, q1, q2, q3] = groundQuad();
+    const cross2 = (ax: number, az: number, bx: number, bz: number): number => ax * bz - az * bx;
+    const edgeSide = (ax: number, az: number, bx: number, bz: number, x: number, z: number): number =>
+      cross2(bx - ax, bz - az, x - ax, z - az);
+    const inQuad = (x: number, z: number): boolean => {
+      const s1 = edgeSide(q0[0], q0[1], q1[0], q1[1], x, z);
+      const s2 = edgeSide(q1[0], q1[1], q2[0], q2[1], x, z);
+      const s3 = edgeSide(q2[0], q2[1], q3[0], q3[1], x, z);
+      const s4 = edgeSide(q3[0], q3[1], q0[0], q0[1], x, z);
+      return (s1 >= 0 && s2 >= 0 && s3 >= 0 && s4 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0 && s4 <= 0);
+    };
+    /** Площадь земли под кадром: параллелограмм четырёх углов, а не bbox. */
+    const frameM2 = Math.abs(cross2(q1[0] - q0[0], q1[1] - q0[1], q3[0] - q0[0], q3[1] - q0[1]));
+
+    let frameInside = 0;
+    let frameOutside = 0;
+    let tilesInside = 0;
+    let tilesOutside = 0;
+    for (const entry of tiles.values()) {
+      tilesInside += entry.count;
+      tilesOutside += entry.dropped;
+      for (const building of entry.buildings ?? []) {
+        const [x, z] = building.center;
+        if (!inQuad(x, z)) continue;
+        if (cityContains(x, z)) frameInside++;
+        else frameOutside++;
+      }
+      const centers = entry.droppedCenters;
+      if (centers) {
+        for (let i = 0; i < centers.length; i += 2) {
+          if (inQuad(centers[i], centers[i + 1])) frameOutside++;
+        }
+      }
+    }
+
+    type FillSum = { all: number; inside: number; outside: number };
+    const sums: Record<"green" | "water" | "roads", FillSum> = {
+      green: { all: 0, inside: 0, outside: 0 },
+      water: { all: 0, inside: 0, outside: 0 },
+      roads: { all: 0, inside: 0, outside: 0 },
+    };
+    const addMesh = (mesh: THREE.Mesh, sum: FillSum): void => {
+      const geometry = mesh.geometry as THREE.BufferGeometry;
+      const position = geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
+      if (!position) return;
+      const index = geometry.getIndex();
+      const total = index ? index.count : position.count;
+      for (let t = 0; t + 2 < total; t += 3) {
+        const ia = index ? index.getX(t) : t;
+        const ib = index ? index.getX(t + 1) : t + 1;
+        const ic = index ? index.getX(t + 2) : t + 2;
+        const ax = position.getX(ia);
+        const az = position.getZ(ia);
+        const bx = position.getX(ib);
+        const bz = position.getZ(ib);
+        const cx = position.getX(ic);
+        const cz = position.getZ(ic);
+        const area = Math.abs(cross2(bx - ax, bz - az, cx - ax, cz - az)) / 2;
+        const mx = (ax + bx + cx) / 3;
+        const mz = (az + bz + cz) / 3;
+        if (!inQuad(mx, mz)) continue;
+        sum.all += area;
+        if (cityContains(mx, mz)) sum.inside += area;
+        else sum.outside += area;
+      }
+    };
+    /**
+     * Дороги: площадь физическая — длина сегмента × 2·полуширина класса
+     * (aHalf). В кадре лента доводится шейдером до минимума 0,9 px, поэтому
+     * на дальнем LOD видимая ширина больше физической: пиксельная доля кадра
+     * считается отдельно, здесь — площадь дорожного полотна.
+     */
+    const addRoadMesh = (mesh: THREE.Mesh): void => {
+      const geometry = mesh.geometry as THREE.BufferGeometry;
+      const position = geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
+      const halfAttribute = geometry.getAttribute("aHalf") as THREE.BufferAttribute | undefined;
+      const casingAttribute = geometry.getAttribute("aCasing") as THREE.BufferAttribute | undefined;
+      const index = geometry.getIndex();
+      if (!position || !halfAttribute || !casingAttribute || !index) return;
+      const quads = Math.floor(index.count / 6);
+      for (let q = 0; q < quads; q++) {
+        const base = index.getX(q * 6);
+        if (casingAttribute.getX(base) !== 1) continue;
+        const ax = position.getX(base);
+        const az = position.getZ(base);
+        const bx = position.getX(base + 1);
+        const bz = position.getZ(base + 1);
+        const half = halfAttribute.getX(base);
+        const area = Math.hypot(bx - ax, bz - az) * 2 * half;
+        const mx = (ax + bx) / 2;
+        const mz = (az + bz) / 2;
+        if (!inQuad(mx, mz)) continue;
+        sums.roads.all += area;
+        if (cityContains(mx, mz)) sums.roads.inside += area;
+        else sums.roads.outside += area;
+      }
+    };
+    for (const entry of tiles.values()) {
+      if (entry.greenMesh) addMesh(entry.greenMesh, sums.green);
+      if (entry.waterMesh) addMesh(entry.waterMesh, sums.water);
+      if (entry.roadMesh) addRoadMesh(entry.roadMesh);
+    }
+
+    const fillReport = (sum: FillSum): Scene3dFillReport => ({
+      allKm2: round(sum.all / 1e6, 3),
+      insideKm2: round(sum.inside / 1e6, 3),
+      outsideKm2: round(sum.outside / 1e6, 3),
+      allSharePct: frameM2 > 0 ? round((sum.all / frameM2) * 100, 3) : 0,
+      insideSharePct: frameM2 > 0 ? round((sum.inside / frameM2) * 100, 3) : 0,
+      outsideOfFillPct: sum.all > 0 ? round((sum.outside / sum.all) * 100, 1) : 0,
+    });
+    const totalBuildings = frameInside + frameOutside;
+    return {
+      heightM: Math.round(view.height),
+      frameKm2: round(frameM2 / 1e6, 1),
+      rings: plateRings.length,
+      buildings: {
+        inside: frameInside,
+        outside: frameOutside,
+        total: totalBuildings,
+        outsidePct: totalBuildings > 0 ? round((frameOutside / totalBuildings) * 100, 2) : 0,
+        tilesInside,
+        tilesOutside,
+      },
+      green: fillReport(sums.green),
+      water: fillReport(sums.water),
+      roads: fillReport(sums.roads),
     };
   };
 
@@ -2284,7 +2489,7 @@ export async function mountScene3d(
       canvas.remove();
       delete window.__v2Scene3d;
     },
-    debug: { scene, camera, renderer, lod },
+    debug: { scene, camera, renderer, lod, contour: contourReport },
   };
 
   // Ручка наружу — как `window.__map` у движка: ею проверяют сцену e2e и

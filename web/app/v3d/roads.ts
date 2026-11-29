@@ -21,7 +21,7 @@
 import * as THREE from "three";
 import type { XY } from "./projection";
 import type { RoadLine } from "./basemap";
-import type { Rect } from "./terrain";
+import { testPlateMask, type Rect } from "./terrain";
 
 /** Полуширина полотна по исходному highway (OSM), м — «магистраль шире переулка». */
 const ROAD_HALF: Record<string, number> = {
@@ -239,6 +239,8 @@ export function createRoadMaterial(clip: Rect): {
     vertexColors: true,
     side: THREE.DoubleSide,
   });
+  // Полотно и кайма режутся по контуру плиты (stencil-маска, см. terrain.ts).
+  testPlateMask(material);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uMinHalfBody = uniforms.uMinHalfBody;
     shader.uniforms.uCasing = uniforms.uCasing;

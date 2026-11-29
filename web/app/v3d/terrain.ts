@@ -329,6 +329,55 @@ export function createAreaMaterial(hex: string, clip?: Rect): THREE.MeshLambertM
   return material;
 }
 
+/* ------------------------------------------------------- маска по контуру */
+
+/**
+ * Контурная маска заливок — на stencil-буфере, без текстуры и без обрезки
+ * геометрии на CPU.
+ *
+ * Почему stencil, а не SDF/текстура: кромка плиты — точный полигон, и stencil
+ * даёт ровно её растрированную кромку (с MSAA), а не ступеньку размером
+ * «метр на тексель». Платить за это нужно одним проходом записи маски: верх
+ * плиты и так рисуется каждый кадр, добавляется одна stencil-операция на
+ * фрагмент. Видимые заливки по замеру на H=56 000 — зелень 1,0 %, вода 0,02 %,
+ * дороги 2,4 % кадра (пиксельный классификатор), то есть тест платят ≈ 3,4 %
+ * пикселей; на близких высотах заливок в кадре ещё меньше. Замер 90 кадров пана:
+ * база 56 fps / 17,7 мс, p95 18,2; с маской 56 / 17,7, p95 18,1–18,5; та же
+ * сборка с выключенной в рантайме stencil-маской 56 / 17,7, p95 18,2 — то есть
+ * маска не стоит ни одного кадра. Обрезка геометрии на CPU стоила бы нуля в
+ * кадре, но у дорог это ленты: резать их по контуру пришлось бы по
+ * треугольникам на каждом тайле, а выигрыш — доли процента кадра.
+ *
+ * Порядок важен: верх плиты пишет маску (renderOrder 0, материал создан
+ * раньше домов), заливки и дороги (renderOrder 1…3) её проверяют. Бумага под
+ * плитой маску не пишет — поэтому за кромкой заливок нет вовсе.
+ */
+export const PLATE_STENCIL_REF = 1;
+
+/** Верх плиты пишет маску: всегда 1 внутри контура (или эксклава). */
+export function writePlateMask(material: THREE.Material): void {
+  material.stencilWrite = true;
+  material.stencilRef = PLATE_STENCIL_REF;
+  material.stencilWriteMask = 0xff;
+  material.stencilFuncMask = 0xff;
+  material.stencilFunc = THREE.AlwaysStencilFunc;
+  material.stencilFail = THREE.KeepStencilOp;
+  material.stencilZFail = THREE.KeepStencilOp;
+  material.stencilZPass = THREE.ReplaceStencilOp;
+}
+
+/** Заливка/дороги видны только там, где маска плиты = 1. */
+export function testPlateMask(material: THREE.Material): void {
+  material.stencilWrite = true;
+  material.stencilRef = PLATE_STENCIL_REF;
+  material.stencilWriteMask = 0xff;
+  material.stencilFuncMask = 0xff;
+  material.stencilFunc = THREE.EqualStencilFunc;
+  material.stencilFail = THREE.KeepStencilOp;
+  material.stencilZFail = THREE.KeepStencilOp;
+  material.stencilZPass = THREE.KeepStencilOp;
+}
+
 /**
  * Внешняя земля: далеко за плитой, чтобы кадр не обрывался. Плоскость лежит на
  * y=0 и опускается вниз по низу торца (paperLevelFor) — иначе под торцом
@@ -428,6 +477,10 @@ export type PlateStats = {
   lineSegments: number;
   /** Площадь верхней грани, м² (сумма площадей треугольников). */
   areaM2: number;
+  /** Площадь каждого кольца отдельно, м²: [0] — основной ринг, дальше эксклавы. */
+  ringAreaM2: number[];
+  /** Границы каждого кольца: [0] — основной ринг, дальше эксклавы. */
+  ringBounds: PlateBounds[];
   /** Углы контура: поворот > 25° и локальный максимум в окне ±1200 м. */
   corners: number;
   /** Маячков поставлено: по одному от каждого угла вдоль каждого из двух рёбер. */
@@ -470,6 +523,8 @@ export function createPlate(): PlateHandle {
   /* верх: земля на уровне плиты — триангуляция контура (кольца) */
   const topGeometry = new THREE.BufferGeometry();
   const topMaterial = createAreaMaterial(TOKENS.land);
+  // Верх плиты — источник контурной маски для заливок и дорог (см. выше).
+  writePlateMask(topMaterial);
   const top = new THREE.Mesh(topGeometry, topMaterial);
   top.name = "plate-top";
   top.receiveShadow = true;
@@ -543,6 +598,10 @@ export function createPlate(): PlateHandle {
   let topTriangles = 0;
   /** Площадь верхней грани, м²: сумма площадей треугольников триангуляции. */
   let areaM2 = 0;
+  /** Площадь по кольцам: [0] — основной ринг, дальше эксклавы. */
+  let ringAreaM2: number[] = [];
+  /** Границы по кольцам — для отчёта об эксклавах. */
+  let ringBounds: PlateBounds[] = [];
   let cornersTotal = 0;
   let beacons = 0;
   let hazardM = 0;
@@ -689,9 +748,11 @@ export function createPlate(): PlateHandle {
     const normals = new Float32Array(totalPoints * 3);
     const index: number[] = [];
     areaM2 = 0;
+    ringAreaM2 = [];
     let base = 0;
     for (const shape of shapes) {
       const { points } = shape;
+      let ringArea = 0;
       for (let i = 0; i < points.length; i++) {
         const slot = (base + i) * 3;
         positions[slot] = points[i][0];
@@ -722,7 +783,9 @@ export function createPlate(): PlateHandle {
           index.push(base + ia, base + ib, base + ic);
         }
         areaM2 += Math.abs(cross) / 2;
+        ringArea += Math.abs(cross) / 2;
       }
+      ringAreaM2.push(ringArea);
       base += points.length;
     }
     topTriangles = index.length / 3;
@@ -800,6 +863,7 @@ export function createPlate(): PlateHandle {
       totalPoints += shape.points.length;
     }
     bounds = plateBoundsOf(rings);
+    ringBounds = shapes.map((shape) => plateBoundsOf([shape.points]));
     coverageF = new Float64Array(totalPoints);
     coverageB = new Float64Array(totalPoints);
     allocateSides();
@@ -952,6 +1016,8 @@ export function createPlate(): PlateHandle {
       rimTriangles: totalPoints * 2,
       lineSegments: totalPoints,
       areaM2,
+      ringAreaM2,
+      ringBounds,
       corners: cornersTotal,
       beacons,
       hazardM,
