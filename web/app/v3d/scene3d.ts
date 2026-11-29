@@ -43,6 +43,7 @@ import {
   buildAreaGeometry,
   createBasemapArchive,
   parseBasemapTile,
+  type Area,
 } from "./basemap";
 import {
   LIGHT,
@@ -86,6 +87,13 @@ import {
   createWindowTexture,
   type LodUniforms,
 } from "./materials";
+import {
+  TreeLayer,
+  placeTrees,
+  treeLodFor,
+  type TreeInstance,
+  type TreeLod,
+} from "./trees";
 import { moscowInstantAt, sunPosition } from "../solar";
 import "./scene3d.css";
 
@@ -258,6 +266,10 @@ export type Scene3dStats = {
   /** Полигоны зелени/воды в загруженных тайлах. */
   greenPolys: number;
   waterPolys: number;
+  /** Деревья в кадре: кроны, их треугольники и сегменты обводки. */
+  trees: number;
+  treeTriangles: number;
+  treeSegments: number;
   /** Дорог (лент) в загруженных тайлах и их байты. */
   roads: number;
   roadMB: number;
@@ -296,6 +308,9 @@ export type MeasureResult = {
   shadowsOn: boolean;
   greenPolys: number;
   waterPolys: number;
+  trees: number;
+  treeTriangles: number;
+  treeSegments: number;
   roads: number;
   roadMB: number;
   plateM: number;
@@ -499,6 +514,12 @@ type TileEntry = {
   roads: number;
   roadBytes: number;
   baseBytes: number;
+  /** Зелень тайла — вход расстановки деревьев (деревья живут только в ней). */
+  greenAreas: Area[] | null;
+  /** Деревья тайла; null — ещё не расставлены (или сменился LOD). */
+  trees: TreeInstance[] | null;
+  /** Ступень LOD, по которой деревья тайла расставлены. */
+  treeLevel: number;
 };
 
 /**
@@ -660,6 +681,22 @@ export async function mountScene3d(
   const selectionFillMaterial = createSelectionFillMaterial();
   const selectionLineMaterial = createSelectionLineMaterial(1, 1);
   const { material: roadMaterial, uniforms: roadUniforms } = createRoadMaterial(CITY);
+
+  /**
+   * Деревья: один InstancedMesh + одна линия контура на всю сцену (см.
+   * `trees.ts`). Слой живёт всё время сцены, деревья в нём переписываются,
+   * когда меняется набор тайлов или ступень LOD, а не каждый кадр.
+   */
+  const treeLayer = new TreeLayer();
+  scene.add(treeLayer.group);
+  /** LOD деревьев текущего кадра; точное значение ставит updateLod() до 1-го кадра. */
+  let treeLod: TreeLod = treeLodFor(2200, 720);
+  /** Набор деревьев изменился — переписать инстансы перед отрисовкой. */
+  let treeDirty = false;
+  /** Переиспользуемый буфер сбора деревьев из тайлов (без аллокаций в кадре). */
+  const treeBuffer: TreeInstance[] = [];
+  /** Бюджет расстановки деревьев в кадре, мс — как PUMP_BUDGET у геометрии. */
+  const TREE_PUMP_BUDGET = 3;
 
   const origin = metersAt(ORIGIN.lon, ORIGIN.lat);
   const view = {
@@ -973,8 +1010,11 @@ export async function mountScene3d(
     }
     entry.geometry?.fill.dispose();
     entry.geometry?.outline.dispose();
+    entry.greenAreas = null;
+    entry.trees = null;
     tiles.delete(entry.key);
     evicted++;
+    treeDirty = true;
     if (shadowOn) renderer.shadowMap.needsUpdate = true;
   };
 
@@ -1009,6 +1049,11 @@ export async function mountScene3d(
         entry.waterPolys = water.length;
         entry.roads = roads.length;
         entry.baseBytes = points * 16 + roadPoints * 8;
+        // Деревья живут только в полигонах зелени: кольца зелени — вход
+        // расстановки (trees.ts), а сама расстановка идёт порциями в кадре.
+        entry.greenAreas = green;
+        entry.trees = null;
+        treeDirty = true;
 
         const greenGeometry = buildAreaGeometry(green, LEVELS.green);
         if (greenGeometry) {
@@ -1185,6 +1230,44 @@ export async function mountScene3d(
     }
   };
 
+  /**
+   * Деревья кадра: расстановка по зелени тайлов (детерминированная, см.
+   * `trees.ts`) и перепись инстансов, если набор изменился.
+   *
+   * Бюджет нужен, потому что ступень LOD может смениться сразу на всей сцене
+   * (зум): расставляем порциями по TREE_PUMP_BUDGET мс, а геометрию — только
+   * когда хоть один тайл доехал: иначе каждый кадр переписывал бы буфер.
+   */
+  const updateTrees = () => {
+    if (!treeLod.visible) {
+      // Дальний LOD: кроны выключены целиком (реестр r16: зелень там плоская).
+      if (treeLayer.count > 0) {
+        treeBuffer.length = 0;
+        treeLayer.update(treeBuffer, treeLod);
+      }
+      treeDirty = false;
+      return;
+    }
+    const deadline = performance.now() + TREE_PUMP_BUDGET;
+    let changed = treeDirty;
+    for (const entry of tiles.values()) {
+      if (entry.trees && entry.treeLevel === treeLod.level) continue;
+      if (!entry.greenAreas) continue; // зелень ещё не разобрана
+      entry.trees = placeTrees(entry.greenAreas, entry.z, entry.x, entry.y, treeLod.level);
+      entry.treeLevel = treeLod.level;
+      changed = true;
+      if (performance.now() >= deadline) break;
+    }
+    if (!changed) return;
+    treeDirty = false;
+    treeBuffer.length = 0;
+    for (const entry of tiles.values()) {
+      if (!entry.trees) continue;
+      for (const tree of entry.trees) treeBuffer.push(tree);
+    }
+    treeLayer.update(treeBuffer, treeLod);
+  };
+
   const updateStream = () => {
     const padLoad = Math.max(48, height * 0.06);
     let z = tileZoomFor(view.height);
@@ -1234,6 +1317,9 @@ export async function mountScene3d(
         roads: 0,
         roadBytes: 0,
         baseBytes: 0,
+        greenAreas: null,
+        trees: null,
+        treeLevel: -1,
       };
       tiles.set(key, entry);
       // Второй конвейер стартует сразу и не ждёт дома: заливки лёгкие.
@@ -1411,6 +1497,22 @@ export async function mountScene3d(
     }
     // Дальний LOD: тени не считаем вообще (shadow pass не запускается).
     setShadowMode(heightMix > 0.9);
+    /**
+     * Деревья: шаг посадки и обводка — от высоты кадра и высоты вьюпорта (см.
+     * treeLodFor). Смена ступени пересаживает деревья один раз на всей сцене;
+     * включение обводки требует перезаписи инстансов (цвет/линии).
+     */
+    const nextTreeLod = treeLodFor(view.height, height);
+    const levelChanged = nextTreeLod.level !== treeLod.level;
+    /**
+     * Показ/скрытие слоя — тоже повод переписать инстансы: при возврате с
+     * городского масштаба (кроны выключены) счётчик уже ноль, а расстановка
+     * тайлов не менялась — без этого флага деревья не вернулись бы.
+     */
+    const visibilityChanged = nextTreeLod.visible !== treeLod.visible;
+    treeLod = nextTreeLod;
+    if (treeLayer.setLod(nextTreeLod) || levelChanged || visibilityChanged) treeDirty = true;
+    treeLayer.setShadow(shadowOn);
   };
 
   /* ---------------------------------------------------------------- метрики */
@@ -1482,6 +1584,7 @@ export async function mountScene3d(
     const info = renderer.info;
     const frameMs = avg(frameDts);
     const metrics = plateMetrics();
+    const trees = treeLayer.stats();
     platePx = metrics.plate;
     hazardPx = metrics.hazard;
     return {
@@ -1513,6 +1616,9 @@ export async function mountScene3d(
       shadowMap: sun.shadow.mapSize.x,
       greenPolys,
       waterPolys,
+      trees: trees.trees,
+      treeTriangles: trees.triangles,
+      treeSegments: trees.segments,
       roads,
       roadMB: round(roadBytes / 1024 / 1024, 2),
       plateM: round(plate.thickness(), 1),
@@ -1982,6 +2088,8 @@ export async function mountScene3d(
     if (shadowDirty) updateLight();
     drainQueue();
     pump(PUMP_BUDGET);
+    // Деревья: дешёвый выход, когда ничего не изменилось (набор тайлов и LOD).
+    updateTrees();
     // Дом мог приехать позже выбора (deep link/поиск ждут его явно, тап — нет).
     if (selectedId !== null && !selectionRoot) renderSelection();
     updateLabels();
@@ -2024,6 +2132,9 @@ export async function mountScene3d(
             shadowsOn: current.shadowsOn,
             greenPolys: current.greenPolys,
             waterPolys: current.waterPolys,
+            trees: current.trees,
+            treeTriangles: current.treeTriangles,
+            treeSegments: current.treeSegments,
             roads: current.roads,
             roadMB: current.roadMB,
             plateM: current.plateM,
@@ -2356,6 +2467,7 @@ export async function mountScene3d(
     outlineMaterial.resolution.set(width, height);
     selectionLineMaterial.resolution.set(width, height);
     plate.setResolution(width, height);
+    treeLayer.setResolution(width, height);
     applyCamera();
     plate.update(plateRings, plateThicknessFor(view.height, plateSpan));
     ground.position.y = paperLevelFor(plate.thickness());
@@ -2479,6 +2591,7 @@ export async function mountScene3d(
       ground.geometry.dispose();
       (ground.material as THREE.Material).dispose();
       plate.dispose();
+      treeLayer.dispose();
       greenMaterial.dispose();
       waterMaterial.dispose();
       roadMaterial.dispose();
