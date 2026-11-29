@@ -1,0 +1,162 @@
+/**
+ * Материалы пробы: заливка (своя ламбертова шейдерка) и контур рёбер.
+ *
+ * Заливка — ОДИН ShaderMaterial на весь город, поэтому смена LOD — это смена
+ * двух uniform'ов, а не пересборка сцены:
+ *   uHeightMix — 0 → дома плоские (2D-план), 1 → экструзия по height;
+ *   uWindowMix — 0 → плоские цвета, 1 → окна текстурой.
+ * Оба едут непрерывно, поэтому переход 2D→3D не «прыгает».
+ *
+ * Контур — LineSegments2 (толщина в CSS-пикселях, 1 px). В его вершинный шейдер
+ * подмешивается тот же uHeightMix: вертикали плавно вытягиваются из нуля
+ * вместе со стенами; вырожденные сегменты гасятся защитой от normalize(0).
+ */
+
+import * as THREE from "three";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { FLOOR_H, WINDOW_CELL_W } from "./geometry";
+
+export const INK = "#1A1917";
+export const PAPER = "#F5F2ED";
+
+export type LodUniforms = {
+  uHeightMix: { value: number };
+  uWindowMix: { value: number };
+};
+
+const VERTEX = /* glsl */ `
+attribute vec3 aColor;
+attribute float aWindow;
+
+uniform float uHeightMix;
+
+varying vec3 vColor;
+varying vec3 vNormal;
+varying vec2 vUv;
+varying float vWindow;
+
+void main() {
+  vec3 p = position;
+  p.y *= uHeightMix;
+  vColor = aColor;
+  // модель без трансформаций: нормали уже мировые
+  vNormal = normal;
+  vUv = uv;
+  vWindow = aWindow;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}
+`;
+
+const FRAGMENT = /* glsl */ `
+uniform sampler2D uMap;
+uniform vec2 uWindowScale;
+uniform float uWindowMix;
+uniform vec3 uSunDir;
+uniform float uSun;
+uniform float uAmbient;
+
+varying vec3 vColor;
+varying vec3 vNormal;
+varying vec2 vUv;
+varying float vWindow;
+
+vec3 toSrgb(vec3 c) {
+  c = max(c, vec3(0.0));
+  vec3 lo = c * 12.92;
+  vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;
+  return mix(lo, hi, step(vec3(0.0031308), c));
+}
+
+void main() {
+  float ndl = max(dot(normalize(vNormal), uSunDir), 0.0);
+  vec3 base = vColor * (uAmbient + uSun * ndl);
+  float cell = texture2D(uMap, vUv * uWindowScale).r;
+  base *= mix(1.0, cell, vWindow * uWindowMix);
+  gl_FragColor = vec4(toSrgb(base), 1.0);
+}
+`;
+
+export function createWindowTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("нет 2d-контекста для текстуры окон");
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, size, size);
+  // Окно: 44 % ширины ячейки, 50 % высоты этажа — тонкие проёмы как в r01.
+  const w = Math.round(size * 0.44);
+  const h = Math.round(size * 0.5);
+  ctx.fillStyle = "#383838";
+  ctx.fillRect(Math.round((size - w) / 2), Math.round(size * 0.27), w, h);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+export type FillMaterial = {
+  material: THREE.ShaderMaterial;
+  uniforms: LodUniforms;
+};
+
+export function createFillMaterial(windowTexture: THREE.Texture): FillMaterial {
+  const uniforms = {
+    uHeightMix: { value: 1 },
+    uWindowMix: { value: 0 },
+    uMap: { value: windowTexture },
+    uWindowScale: { value: new THREE.Vector2(1 / WINDOW_CELL_W, 1 / FLOOR_H) },
+    // Солнце Фазы 0: справа и чуть с севера. Шейдер считает в мире.
+    uSunDir: { value: new THREE.Vector3(0.5, 1.15, -1).normalize() },
+    uSun: { value: 0.55 },
+    uAmbient: { value: 0.82 },
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+    side: THREE.DoubleSide,
+  });
+  return { material, uniforms };
+}
+
+export type OutlineMaterial = {
+  material: LineMaterial;
+};
+
+/**
+ * Контур: тот же uHeightMix, что у заливки, — иначе вертикали останутся
+ * висеть в воздухе, когда дома ещё плоские.
+ */
+export function createOutlineMaterial(lod: LodUniforms, width: number, height: number): OutlineMaterial {
+  const material = new LineMaterial({
+    color: new THREE.Color(INK),
+    linewidth: 1,
+    worldUnits: false,
+    dashed: false,
+  });
+  material.resolution.set(width, height);
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uHeightMix = lod.uHeightMix;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float uHeightMix;\nvec3 cityLift(vec3 p) { return vec3(p.x, p.y * uHeightMix, p.z); }",
+      )
+      .replace(
+        "vec4 start = modelViewMatrix * vec4( instanceStart, 1.0 );",
+        "vec4 start = modelViewMatrix * vec4( cityLift( instanceStart ), 1.0 );",
+      )
+      .replace(
+        "vec4 end = modelViewMatrix * vec4( instanceEnd, 1.0 );",
+        "vec4 end = modelViewMatrix * vec4( cityLift( instanceEnd ), 1.0 );",
+      )
+      // Схлопнувшиеся вертикали дают нулевой вектор: normalize(0) = NaN.
+      // Микро-сдвиг делает такие сегменты честно вырожденными (не рисуются).
+      .replace("dir = normalize( dir );", "dir = normalize( dir + vec2( 1e-6, 0.0 ) );");
+  };
+  return { material };
+}
