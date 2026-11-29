@@ -33,12 +33,13 @@
 
 | Что | Где |
 |---|---|
-| Продукт (дефолт MapLibre) | `main`, рабочая копия `C:\Users\starg\OneDrive\Документы\GitHub\moscow-live` |
-| Проба 3D Фаз 0–2 | в `main`: `web/app/v2/probe3d/`, закрыта `noindex` + `robots.txt` |
-| Фаза 2b (дороги, выноски) | worktree `...\moscow-live-poc`, ветка `probe/three-phase2b` (коммит 28d49fa), **в main ещё нет** |
-| Интеграция в `/v2/app` | worktree `...\moscow-live-poc`, ветка `feat/scene3d-in-app` (от `probe/three-phase2b`) |
-| Старый worktree Фаз LOD | `...\moscow-live-wt`, ветка `feat/first-screen-volume` (слита) |
-| Кадры для владельца | `web/shots/p36e/` (раздача: `node scripts/serve-test.mjs <web> 8810` из `web/`, ссылка `http://100.66.193.24:8810/shots/p36e/gallery.html`) |
+| Продукт (дефолт MapLibre, 3D за `?scene=3d`) | `main` = `aaa73d7`, рабочая копия `C:\Users\starg\OneDrive\Документы\GitHub\moscow-live` |
+| Сцена | `web/app/v3d/` (модуль `scene3d.ts` + tiles/geometry/materials/projection/basemap/terrain/roads) |
+| Проба (тот же модуль) | `web/app/v2/probe3d/`, закрыта `noindex` + `robots.txt` |
+| Кадры | `web/shots/p36e/` (галерея `gallery.html`, раздача `node scripts/serve-test.mjs <web> 8810`, ссылка `http://100.66.193.24:8810/shots/p36e/gallery.html`) |
+| Рабочие каталоги (worktree) | **удалены 29.11**: `moscow-live-wt` и `moscow-live-poc`. Вся работа в `main`; новые worktree создавать заново при необходимости |
+
+**Локальные ветки:** в репозитории осталось ~40 старых локальных веток от прошлых сессий (не мои — не удалял). Актуальна только `main`; всё нужное слито.
 
 ## 5. Открытые решения и правила
 
@@ -49,7 +50,7 @@
 
 ## 6. Следующие шаги по порядку
 
-1. **Слить `feat/scene3d-in-app` в `main`** — это Фаза 2b + Фаза 4 разом, одним PR; дождаться очереди деплоя и проверить прод: `/v2/app/?scene=3d` открывается, `/v2/app/` без флага — прежний.
+1. **Сделано: `feat/scene3d-in-app` слит в `main`** (PR #83, `aaa73d7`) — Фаза 2b + Фаза 4 и этот handoff. Дальше: дождаться деплоя (очередь ~25 мин на прогон) и проверить прод: `https://montecristo1483.github.io/puls-moskvy/v2/app/?scene=3d` открывается, `.../v2/app/` без флага — прежний MapLibre.
 2. Приёмка на телефоне владельца (`?scene=3d&debug=1`): fps/p95, тач, глазами по кадрам. Числа снимать только на реальном GPU (в headless SwiftShader 3 fps — среда).
 3. Закрыть долг 3D-режима: поиск, deep link `?building=`, свет от таймлайна, признак `is_home` (в локальных тайлах его нет — 0/565).
 4. Переключить дефолт на 3D (отдельный блок) и оставить MapLibre как `?scene=2d` fallback.
