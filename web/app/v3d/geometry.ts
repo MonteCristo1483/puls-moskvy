@@ -35,7 +35,7 @@ const COLORS = {
   roofBlueDeep: "#24466A",
 } as const;
 
-type Style = { wall: THREE.Color; roof: THREE.Color };
+export type Style = { wall: THREE.Color; roof: THREE.Color };
 
 /** Палитра Фазы 0: 12 кремовых, 4 серых, 2 оранжевых, красный, синий на 20. */
 const SLOTS = [
@@ -158,9 +158,19 @@ export class TileGeometryBuilder {
   /** Чистое время сборки, мс (без ожидания кадров). */
   durationMs = 0;
 
+  /**
+   * Своя краска дома (`?color=`): резолвер из `color-modes.ts`. `undefined` —
+   * палитра Фазы 0 по хешу id, то есть утверждённый кадр по умолчанию.
+   */
+  private paint?: (building: Building) => Style;
+
+  constructor(paint?: (building: Building) => Style) {
+    this.paint = paint;
+  }
+
   add(building: Building): void {
     const started = performance.now();
-    const style = styleFor(building.id);
+    const style = this.paint ? this.paint(building) : styleFor(building.id);
     const height = building.height;
 
     for (const poly of building.polys) {
