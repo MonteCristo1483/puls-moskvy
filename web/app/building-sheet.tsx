@@ -48,6 +48,16 @@ export type SelectedBuilding = {
   address: string | null;
   year: number | null;
   breakdown: BuildingBreakdown | null;
+  /**
+   * Этажность из тайла, если архив её несёт. Необязательное поле: v1 его не
+   * заполняет и не показывает — добавлено аддитивно, поведение v1 не меняется.
+   */
+  levels?: number | null;
+  /**
+   * Источник высоты: 0 догадка, 1 этажи × 3, 2 измерение. null/undefined —
+   * тайл свойства не несёт, и говорить «высота оценена» нельзя.
+   */
+  heightSource?: number | null;
   /** Доля домов района, которые находятся дальше от объекта (тише), 0..1. */
   percentiles?: Percentiles;
 };

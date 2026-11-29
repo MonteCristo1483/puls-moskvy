@@ -23,6 +23,8 @@ export const ARCHIVE_URL = "/puls-moskvy/data/buildings.pmtiles";
 const LAYER = "buildings";
 
 const DEFAULT_HEIGHT = 12;
+/** Шаг этажа, м — тот же, что в вьюхе buildings_with_height (миграция 002). */
+const FLOOR_HEIGHT = 3;
 const MAX_HEIGHT = 300;
 /** Меньше 20 м² — киоск/мусор, как в Фазе 0. */
 const MIN_AREA = 20;
@@ -45,8 +47,19 @@ export type Poly = { outer: Ring; holes: Ring[] };
 
 export type Building = {
   id: number;
-  /** Высота, м (из свойства height, иначе 12). */
+  /** Высота, м: из свойства height, иначе этажи × 3, иначе 12. */
   height: number;
+  /**
+   * Этажность из тайла (1..60), null — в архиве её нет.
+   * Нужна карточке: «N эт.» — это данные, а не догадка.
+   */
+  levels: number | null;
+  /**
+   * Откуда высота: 0 — данных нет (высота 12 м — догадка),
+   * 1 — этажи × 3, 2 — измеренная высота из тега height.
+   * null — свойства в тайле нет (старый архив).
+   */
+  hsrc: number | null;
   polys: Poly[];
   /** Площадь застройки, м². */
   area: number;
@@ -233,11 +246,10 @@ export function parseTile(data: ArrayBuffer, z: number, tx: number, ty: number):
     }
     if (polys.length === 0) continue;
 
-    const rawHeight = Number(feature.properties.height);
-    const height =
-      Number.isFinite(rawHeight) && rawHeight > 0 ? Math.min(rawHeight, MAX_HEIGHT) : DEFAULT_HEIGHT;
-    const id = Number(feature.id);
     const properties = feature.properties as {
+      height?: unknown;
+      levels?: unknown;
+      hsrc?: unknown;
       address?: unknown;
       year?: unknown;
       index?: unknown;
@@ -248,6 +260,22 @@ export function parseTile(data: ArrayBuffer, z: number, tx: number, ty: number):
       const parsed = Number(value);
       return Number.isFinite(parsed) ? parsed : null;
     };
+    const rawLevels = numeric(properties.levels);
+    const levels =
+      rawLevels !== null && rawLevels >= 1 && rawLevels <= 60 ? Math.round(rawLevels) : null;
+    const rawHeight = numeric(properties.height);
+    // Приоритет источника: измеренная высота → этажи × 3 → догадка 12 м.
+    // До этого тайлы несли только height, и отсутствие значения означало 12 м
+    // даже там, где этажность в данных была.
+    const height =
+      rawHeight !== null && rawHeight > 0
+        ? Math.min(rawHeight, MAX_HEIGHT)
+        : levels !== null
+          ? Math.min(levels * FLOOR_HEIGHT, MAX_HEIGHT)
+          : DEFAULT_HEIGHT;
+    const rawSrc = numeric(properties.hsrc);
+    const hsrc = rawSrc === null ? null : Math.round(rawSrc);
+    const id = Number(feature.id);
     const rawHome = properties.is_home;
     // Тайл может не нести is_home вовсе: это данные архива, а не наше решение.
     const isHome =
@@ -282,6 +310,8 @@ export function parseTile(data: ArrayBuffer, z: number, tx: number, ty: number):
     out.push({
       id: Number.isFinite(id) && id > 0 ? id : Math.round(area * 1000 + box[0]),
       height,
+      levels,
+      hsrc,
       polys,
       area,
       center,

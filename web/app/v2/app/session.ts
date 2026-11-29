@@ -458,6 +458,10 @@ export function useV2Session(): V2Session {
           // Адрес тайла — основной; индекс — запасной, если в тайле пусто.
           address: hit.address ?? index3dAddress(hit.id),
           year: hit.year,
+          // Этажность и происхождение высоты — прямо из тайла: карточка
+          // отличает «N эт. из данных» от «12 м по умолчанию».
+          levels: hit.levels,
+          heightSource: hit.hsrc,
           // Разбивки индекса в сцене нет: в карточке её не рисуем.
           breakdown: null,
         });
