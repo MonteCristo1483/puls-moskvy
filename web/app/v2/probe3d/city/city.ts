@@ -1,16 +1,13 @@
 /**
- * Проба Фазы 2: город на Three.js — стриминг тайлов buildings.pmtiles и
- * basemap.pmtiles по камере, батчинг (1 mesh заливки + 1 линия контура на
- * тайл, 2 меша зелени/воды), LOD по зуму (плоской план → экструзия → окна),
- * ортокамера с паном, зумом и pinch-жестом на два пальца.
+ * Проба Фазы 1: город на Three.js — стриминг тайлов buildings.pmtiles по
+ * камере, батчинг (1 mesh заливки + 1 линия контура на тайл), LOD по зуму
+ * (плоской план → экструзия → окна), ортокамера с паном и зумом.
  *
- * Что добавлено к Фазе 1 и проверяется числом:
- *  1) второй конвейер basemap.pmtiles: земля/вода/зелень плоскими полигонами;
- *  2) плита под видимой областью — 14 м торца, hazard 45° #F2671B, светлая
- *     кромка; тень домов на землю/плиту (shadow map только на ближнем/среднем
- *     LOD, на дальнем свет без shadow pass);
- *  3) окна включаются по ФАКТИЧЕСКОМУ размеру ячейки в пикселях: меньше 3 px —
- *     плоский тон, 3–5 px — плавное включение (на телефоне «перфорации» нет).
+ * Три вещи, которые здесь проверяются числом:
+ *  1) 5 000+ домов одновременно из 8+ тайлов, draw calls — десятки, не тысячи;
+ *  2) переход 2D→3D непрерывный: uHeightMix/uWindowMix плавно едут по зуму,
+ *     поэтому нет «прыжка» между планом и объёмом;
+ *  3) тайлы вне области + запас выгружаются, геометрии не растут при пане.
  *
  * Вся сцена в метрах от ORIGIN (см. projection.ts), меши без трансформаций.
  */
@@ -34,25 +31,9 @@ import {
   type XY,
 } from "./projection";
 import { createArchive, parseTile, type Building } from "./tiles";
-import { WINDOW_CELL_W, TileGeometryBuilder, type TileGeometry } from "./geometry";
+import { TileGeometryBuilder, type TileGeometry } from "./geometry";
 import {
-  areaGeometryBytes,
-  buildAreaGeometry,
-  createBasemapArchive,
-  parseBasemapTile,
-} from "./basemap";
-import {
-  LEVELS,
-  SUN_DIR,
-  TOKENS,
-  createAreaMaterial,
-  createGround,
-  createLightRig,
-  createPlate,
-  type PlateHandle,
-  type Rect,
-} from "./terrain";
-import {
+  PAPER,
   createFillMaterial,
   createOutlineMaterial,
   createWindowTexture,
@@ -64,16 +45,7 @@ import {
 const CAM_DIST = 24000;
 /** Порог «плоского плана» в мировых единицах кадра (высота frustum, м). */
 const LOD_HEIGHT = { far: 2000, near: 700 };
-/**
- * Окна — по фактическому размеру ячейки на экране (CSS px), не по зуму:
- * меньше 3 px читается «перфорацией», поэтому там плоский тон.
- */
-const WINDOW_PX = { off: 3, on: 5 };
-/** Выше этой высоты кадра тени выключаем: shadow pass не платим. */
-const SHADOW_MAX_HEIGHT = 800;
-/** Карта теней по зуму: ближний LOD — 2048, средний — 1024. */
-const SHADOW_MAP = { near: 2048, mid: 1024 };
-const SHADOW_NEAR_HEIGHT = 400;
+const LOD_WINDOW = { far: 620, near: 180 };
 /** Плоский режим включаем, когда высота почти нулевая — стены не рисуем. */
 const FLAT_EPSILON = 0.02;
 const MAX_TILES = 40;
@@ -81,15 +53,6 @@ const MAX_TILES = 40;
 const PUMP_BUDGET = 4;
 /** Сколько тайлов грузим одновременно. */
 const MAX_IN_FLIGHT = 3;
-
-/**
- * Плита — фиксированный район пробы 5×5 км (центр сдвинут на юг, чтобы в него
- * попала долина Яузы с водой). Это «загруженная область»: тайлы за её
- * границей не грузим, дома с центром снаружи не строим, заливки режем в
- * шейдере. Поэтому плита видна только по краям района, а город обрывается на
- * кромке, как макет в r01/r16.
- */
-const DISTRICT = { minX: -2500, maxX: 2500, minZ: -1600, maxZ: 3400 } as const;
 
 const smoothstep = (edge0: number, edge1: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
@@ -133,15 +96,6 @@ export type CityStats = {
   fps: number;
   heightMix: number;
   windowMix: number;
-  /** Фактическая ячейка окна на экране, CSS px. */
-  windowPx: number;
-  windowsOn: boolean;
-  /** Тени включены (ближний/средний LOD). */
-  shadowsOn: boolean;
-  shadowMap: number;
-  /** Полигоны зелени/воды в загруженных тайлах. */
-  greenPolys: number;
-  waterPolys: number;
   bufferMB: number;
   heapMB: number;
 };
@@ -163,17 +117,12 @@ export type MeasureResult = {
   heapMB: number;
   heightMix: number;
   windowMix: number;
-  windowPx: number;
-  shadowsOn: boolean;
-  greenPolys: number;
-  waterPolys: number;
 };
 
 export type TileTimings = {
   built: number;
   evicted: number;
   requests: number;
-  baseRequests: number;
   fetchP50: number;
   fetchP95: number;
   parseP50: number;
@@ -229,13 +178,6 @@ type TileEntry = {
   bytes: number;
   noRoof: number;
   flat: boolean | null;
-  /** Второй конвейер: зелень/вода этого же тайла. */
-  baseState: "idle" | "fetch" | "ready";
-  greenMesh: THREE.Mesh | null;
-  waterMesh: THREE.Mesh | null;
-  greenPolys: number;
-  waterPolys: number;
-  baseBytes: number;
 };
 
 type Heap = { usedJSHeapSize: number };
@@ -267,30 +209,13 @@ export async function createCityScene(
 
   onStatus?.("открываю buildings.pmtiles…");
   const archive: PMTiles = createArchive();
-  const basemapArchive: PMTiles = createBasemapArchive();
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-  renderer.setClearColor(new THREE.Color(TOKENS.land), 1);
+  renderer.setClearColor(new THREE.Color(PAPER), 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  // Сцена статическая, но камера ездит: карту теней обновляем только когда
-  // вид или набор тайлов изменились (см. shadowDirty).
-  renderer.shadowMap.autoUpdate = false;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(TOKENS.land);
-
-  const { sun, hemi } = createLightRig();
-  sun.target.position.set(0, 0, 0);
-  scene.add(sun, sun.target, hemi);
-
-  const ground = createGround();
-  const plate: PlateHandle = createPlate();
-  scene.add(ground, plate.group);
-
-  const greenMaterial = createAreaMaterial(TOKENS.green, DISTRICT);
-  const waterMaterial = createAreaMaterial(TOKENS.water, DISTRICT);
+  scene.background = new THREE.Color(PAPER);
 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 60000);
   camera.up.set(0, 1, 0);
@@ -329,90 +254,54 @@ export async function createCityScene(
   const missing = new Set<string>();
   let inFlight = 0;
   let requests = 0;
-  let baseRequests = 0;
   let built = 0;
   let evicted = 0;
   let tileZoom = 14;
   let neededSig = "";
   let dirty = true;
   let flatMode = false;
-  let shadowOn = false;
-  let shadowDirty = true;
   const timings = { parse: [] as number[], build: [] as number[], total: [] as number[], fetch: [] as number[] };
 
-  /** Точка земли под NDC-координатами кадра. */
-  function groundPoint(ndcX: number, ndcY: number): XY {
-    camera.getWorldDirection(tmpForward);
-    tmpVec.set(ndcX, ndcY, -1).unproject(camera);
-    const t = -tmpVec.y / tmpForward.y;
-    return [tmpVec.x + tmpForward.x * t, tmpVec.z + tmpForward.z * t];
-  }
-
-  /** Прямоугольник земли под кадром (bbox четырёх углов) — для теней. */
-  function groundRect(): Rect {
-    return bboxOfPoints([
-      groundPoint(-1, -1),
-      groundPoint(1, -1),
-      groundPoint(1, 1),
-      groundPoint(-1, 1),
-    ]);
-  }
-
-  /**
-   * Плита — DISTRICT (см. выше); здесь только bbox кадра для теней и HUD.
-   */
-  const bboxOfPoints = (points: XY[]): Rect => {
+  const spanM = (): number => {
+    const quad = groundQuad();
     let minX = Infinity;
     let maxX = -Infinity;
     let minZ = Infinity;
     let maxZ = -Infinity;
-    for (const [x, z] of points) {
+    for (const [x, z] of quad) {
       minX = Math.min(minX, x);
       maxX = Math.max(maxX, x);
       minZ = Math.min(minZ, z);
       maxZ = Math.max(maxZ, z);
     }
-    return { minX, maxX, minZ, maxZ };
-  };
-
-  /** Ширина кадра по земле, м (для HUD). */
-  const spanM = (): number => {
-    const rect = groundRect();
-    return Math.round(Math.max(rect.maxX - rect.minX, rect.maxZ - rect.minZ));
+    return Math.round(Math.max(maxX - minX, maxZ - minZ));
   };
 
   /** Четыре точки земли под углами кадра (ортокамера → все лучи параллельны). */
   function groundQuad(): XY[] {
-    return [
-      groundPoint(-1, -1),
-      groundPoint(1, -1),
-      groundPoint(1, 1),
-      groundPoint(-1, 1),
-    ];
+    camera.getWorldDirection(tmpForward);
+    const points: XY[] = [];
+    for (const [nx, ny] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]) {
+      tmpVec.set(nx, ny, -1).unproject(camera);
+      const t = -tmpVec.y / tmpForward.y;
+      points.push([tmpVec.x + tmpForward.x * t, tmpVec.z + tmpForward.z * t]);
+    }
+    return points;
   }
 
   /** Точка земли под экранными координатами (для зума по курсору). */
   function groundAt(px: number, py: number): XY {
+    camera.getWorldDirection(tmpForward);
     const ndcX = (px / width) * 2 - 1;
     const ndcY = -(py / height) * 2 + 1;
-    return groundPoint(ndcX, ndcY);
-  }
-
-  const projectA = new THREE.Vector3();
-  const projectB = new THREE.Vector3();
-  const projectC = new THREE.Vector3();
-
-  /** Экранная длина ячейки окна (CSS px) по фактической проекции, не по зуму. */
-  function windowCellPx(): number {
-    const toScreen = (v: THREE.Vector3): [number, number] => {
-      v.project(camera);
-      return [(v.x * 0.5 + 0.5) * width, (-v.y * 0.5 + 0.5) * height];
-    };
-    const [ax, ay] = toScreen(projectA.set(view.cx, 0, view.cz));
-    const [bx, by] = toScreen(projectB.set(view.cx + WINDOW_CELL_W, 0, view.cz));
-    const [cx, cy] = toScreen(projectC.set(view.cx, 0, view.cz + WINDOW_CELL_W));
-    // Фасады идут по осям x и z: средняя из двух проекций — реальная ячейка.
-    return (Math.hypot(bx - ax, by - ay) + Math.hypot(cx - ax, cy - ay)) / 2;
+    tmpVec.set(ndcX, ndcY, -1).unproject(camera);
+    const t = -tmpVec.y / tmpForward.y;
+    return [tmpVec.x + tmpForward.x * t, tmpVec.z + tmpForward.z * t];
   }
 
   /** Зум тайлов: примерно 2 тайла по высоте кадра. */
@@ -443,28 +332,6 @@ export async function createCityScene(
       maxY = Math.max(maxY, sy);
     }
     return [minX, minY, maxX, maxY];
-  };
-
-  /** Прямоугольник тайла в метрах сцены (для отсечения по району). */
-  const tileRect = (z: number, x: number, y: number): Rect => {
-    const [x0, z0] = tilePointToMeters(z, x, y, TILE_EXTENT, 0, 0);
-    const [x1, z1] = tilePointToMeters(z, x, y, TILE_EXTENT, TILE_EXTENT, TILE_EXTENT);
-    return { minX: Math.min(x0, x1), maxX: Math.max(x0, x1), minZ: Math.min(z0, z1), maxZ: Math.max(z0, z1) };
-  };
-
-  const intersects = (a: Rect, b: Rect): boolean =>
-    a.minX < b.maxX && a.maxX > b.minX && a.minZ < b.maxZ && a.maxZ > b.minZ;
-
-  /** Тайл нужен, только если пересекает район плиты: за её кромкой — бумага. */
-  const inDistrict = (key: string): boolean => {
-    const [z, x, y] = key.split("/").map(Number);
-    return intersects(tileRect(z, x, y), DISTRICT);
-  };
-
-  const filterDistrict = (keys: Set<string>): Set<string> => {
-    const out = new Set<string>();
-    for (const key of keys) if (inDistrict(key)) out.add(key);
-    return out;
   };
 
   /** Тайлы, чей экранный прямоугольник пересекает кадр с запасом padPx. */
@@ -499,77 +366,10 @@ export async function createCityScene(
   const removeTile = (entry: TileEntry) => {
     if (entry.mesh) scene.remove(entry.mesh);
     if (entry.outline) scene.remove(entry.outline);
-    if (entry.greenMesh) {
-      scene.remove(entry.greenMesh);
-      entry.greenMesh.geometry.dispose();
-    }
-    if (entry.waterMesh) {
-      scene.remove(entry.waterMesh);
-      entry.waterMesh.geometry.dispose();
-    }
     entry.geometry?.fill.dispose();
     entry.geometry?.outline.dispose();
     tiles.delete(entry.key);
     evicted++;
-    if (shadowOn) renderer.shadowMap.needsUpdate = true;
-  };
-
-  /** Второй конвейер: та же сетка z/x/y, но basemap.pmtiles. */
-  const startBaseFetch = (entry: TileEntry) => {
-    entry.baseState = "fetch";
-    baseRequests++;
-    basemapArchive
-      .getZxy(entry.z, entry.x, entry.y)
-      .then((raw) => {
-        if (tiles.get(entry.key) !== entry) return; // тайл выгрузили
-        if (!raw) {
-          entry.baseState = "ready";
-          return;
-        }
-        let water: ReturnType<typeof parseBasemapTile>["water"] = [];
-        let green: ReturnType<typeof parseBasemapTile>["green"] = [];
-        let points = 0;
-        try {
-          const areas = parseBasemapTile(raw.data, entry.z, entry.x, entry.y);
-          water = areas.water;
-          green = areas.green;
-          points = areas.points;
-        } catch (error) {
-          console.warn("[city] basemap-тайл не разобран", entry.key, error);
-        }
-        entry.greenPolys = green.length;
-        entry.waterPolys = water.length;
-        entry.baseBytes = points * 16;
-
-        const greenGeometry = buildAreaGeometry(green, LEVELS.green);
-        if (greenGeometry) {
-          const mesh = new THREE.Mesh(greenGeometry, greenMaterial);
-          mesh.name = `tile-green-${entry.key}`;
-          mesh.frustumCulled = false;
-          mesh.receiveShadow = true;
-          mesh.renderOrder = 1;
-          scene.add(mesh);
-          entry.greenMesh = mesh;
-          entry.baseBytes += areaGeometryBytes(greenGeometry);
-        }
-        const waterGeometry = buildAreaGeometry(water, LEVELS.water);
-        if (waterGeometry) {
-          const mesh = new THREE.Mesh(waterGeometry, waterMaterial);
-          mesh.name = `tile-water-${entry.key}`;
-          mesh.frustumCulled = false;
-          mesh.receiveShadow = true;
-          mesh.renderOrder = 2;
-          scene.add(mesh);
-          entry.waterMesh = mesh;
-          entry.baseBytes += areaGeometryBytes(waterGeometry);
-        }
-        entry.baseState = "ready";
-        if (shadowOn) renderer.shadowMap.needsUpdate = true;
-      })
-      .catch((error) => {
-        console.warn("[city] basemap-тайл не загружен", entry.key, error);
-        if (tiles.get(entry.key) === entry) entry.baseState = "ready";
-      });
   };
 
   const startFetch = (entry: TileEntry) => {
@@ -595,20 +395,6 @@ export async function createCityScene(
         } catch (error) {
           console.warn("[city] тайл не разобран", entry.key, error);
         }
-        // Район плиты: дома с центром снаружи не строим — за кромкой бумага.
-        buildings = buildings.filter((building) => {
-          const ring = building.polys[0]?.outer.pts;
-          if (!ring || ring.length === 0) return false;
-          let sumX = 0;
-          let sumZ = 0;
-          for (const [x, z] of ring) {
-            sumX += x;
-            sumZ += z;
-          }
-          const cx = sumX / ring.length;
-          const cz = sumZ / ring.length;
-          return cx > DISTRICT.minX && cx < DISTRICT.maxX && cz > DISTRICT.minZ && cz < DISTRICT.maxZ;
-        });
         entry.parseMs = performance.now() - parseStart;
         timings.parse.push(entry.parseMs);
         entry.buildings = buildings;
@@ -662,9 +448,6 @@ export async function createCityScene(
     const mesh = new THREE.Mesh(geometry.fill, fillMaterial);
     mesh.frustumCulled = false;
     mesh.name = `tile-${entry.key}`;
-    // Тени домов на землю/плиту — только там, где тени вообще включены.
-    mesh.castShadow = shadowOn;
-    mesh.receiveShadow = false;
     const outline = new LineSegments2(geometry.outline, outlineMaterial);
     outline.frustumCulled = false;
     outline.renderOrder = 2;
@@ -675,7 +458,6 @@ export async function createCityScene(
     entry.state = "ready";
     built++;
     applyTileLod(entry);
-    if (shadowOn) renderer.shadowMap.needsUpdate = true;
   };
 
   const pump = (budgetMs: number) => {
@@ -700,13 +482,13 @@ export async function createCityScene(
   const updateStream = () => {
     const padLoad = Math.max(48, height * 0.06);
     let z = tileZoomFor(view.height);
-    let load = filterDistrict(visibleKeys(z, padLoad));
+    let load = visibleKeys(z, padLoad);
     while (z > MIN_TILE_ZOOM && load.size > MAX_TILES) {
       z--;
-      load = filterDistrict(visibleKeys(z, padLoad));
+      load = visibleKeys(z, padLoad);
     }
     tileZoom = z;
-    const keep = filterDistrict(visibleKeys(z, padLoad + height * 0.6));
+    const keep = visibleKeys(z, padLoad + height * 0.6);
     const sig = `${z}|${[...load].sort().join(",")}`;
     if (sig === neededSig) return;
     neededSig = sig;
@@ -731,16 +513,8 @@ export async function createCityScene(
         bytes: 0,
         noRoof: 0,
         flat: null,
-        baseState: "idle",
-        greenMesh: null,
-        waterMesh: null,
-        greenPolys: 0,
-        waterPolys: 0,
-        baseBytes: 0,
       };
       tiles.set(key, entry);
-      // Второй конвейер стартует сразу и не ждёт дома: заливки лёгкие.
-      startBaseFetch(entry);
       if (inFlight < MAX_IN_FLIGHT) startFetch(entry);
       else entry.state = "fetch";
     }
@@ -759,54 +533,9 @@ export async function createCityScene(
     }
   };
 
-  let windowPx = 0;
-
-  /** Тени: включаем/выключаем по LOD, карта теней — по зуму. */
-  const setShadowMode = (on: boolean) => {
-    // Размер карты меняется и без смены режима (ближний LOD → 2048).
-    const size = view.height <= SHADOW_NEAR_HEIGHT ? SHADOW_MAP.near : SHADOW_MAP.mid;
-    if (sun.shadow.mapSize.x !== size) {
-      sun.shadow.mapSize.set(size, size);
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
-      shadowDirty = true;
-    }
-    if (on === shadowOn) return;
-    shadowOn = on;
-    sun.castShadow = on;
-    for (const entry of tiles.values()) {
-      if (entry.mesh) entry.mesh.castShadow = on;
-    }
-    if (on) shadowDirty = true;
-  };
-
-  /** Теневая камера по видимой земле: покрывает кадр, а не весь город. */
-  const updateShadowCamera = () => {
-    shadowDirty = false;
-    if (!shadowOn) return;
-    const rect = groundRect();
-    const cx = (rect.minX + rect.maxX) / 2;
-    const cz = (rect.minZ + rect.maxZ) / 2;
-    const half = Math.max(rect.maxX - rect.minX, rect.maxZ - rect.minZ) * 0.55;
-    const shadowCamera = sun.shadow.camera;
-    shadowCamera.left = -half;
-    shadowCamera.right = half;
-    shadowCamera.top = half;
-    shadowCamera.bottom = -half;
-    shadowCamera.near = 1;
-    shadowCamera.far = 9000;
-    shadowCamera.updateProjectionMatrix();
-    sun.position.set(cx, 0, cz).addScaledVector(SUN_DIR, 3000);
-    sun.target.position.set(cx, 0, cz);
-    sun.target.updateMatrixWorld();
-    renderer.shadowMap.needsUpdate = true;
-  };
-
   const updateLod = () => {
     const heightMix = smoothstep(LOD_HEIGHT.far, LOD_HEIGHT.near, view.height);
-    // Окна — по фактической ячейке на экране: <3 px плоский тон, 3–5 px плавно.
-    windowPx = windowCellPx();
-    const windowMix = smoothstep(WINDOW_PX.off, WINDOW_PX.on, windowPx);
+    const windowMix = smoothstep(LOD_WINDOW.far, LOD_WINDOW.near, view.height);
     lod.uHeightMix.value = heightMix;
     lod.uWindowMix.value = windowMix;
     const nextFlat = heightMix < FLAT_EPSILON;
@@ -814,8 +543,6 @@ export async function createCityScene(
       flatMode = nextFlat;
       for (const entry of tiles.values()) if (entry.state === "ready") applyTileLod(entry);
     }
-    // Дальний LOD: тени не считаем вообще (shadow pass не запускается).
-    setShadowMode(heightMix > 0.9);
   };
 
   /* ---------------------------------------------------------------- метрики */
@@ -838,8 +565,6 @@ export async function createCityScene(
     let ready = 0;
     let loading = 0;
     let noRoof = 0;
-    let greenPolys = 0;
-    let waterPolys = 0;
     for (const entry of tiles.values()) {
       if (entry.state === "ready") {
         buildings += entry.count;
@@ -847,15 +572,12 @@ export async function createCityScene(
         noRoof += entry.noRoof;
         ready++;
       } else loading++;
-      greenPolys += entry.greenPolys;
-      waterPolys += entry.waterPolys;
-      bytes += entry.baseBytes;
     }
-    return { buildings, bytes, ready, loading, noRoof, greenPolys, waterPolys };
+    return { buildings, bytes, ready, loading, noRoof };
   };
 
   const snapshot = (): CityStats => {
-    const { buildings, bytes, ready, loading, noRoof, greenPolys, waterPolys } = totals();
+    const { buildings, bytes, ready, loading, noRoof } = totals();
     const info = renderer.info;
     const frameMs = avg(frameDts);
     return {
@@ -878,12 +600,6 @@ export async function createCityScene(
       fps: frameMs > 0 ? round(1000 / frameMs, 0) : 0,
       heightMix: round(lod.uHeightMix.value, 2),
       windowMix: round(lod.uWindowMix.value, 2),
-      windowPx: round(windowPx, 2),
-      windowsOn: lod.uWindowMix.value > 0.5,
-      shadowsOn: shadowOn,
-      shadowMap: sun.shadow.mapSize.x,
-      greenPolys,
-      waterPolys,
       bufferMB: round(bytes / 1024 / 1024, 1),
       heapMB: heapSize(),
     };
@@ -913,9 +629,7 @@ export async function createCityScene(
       const check = () => {
         drainQueue();
         let pending = 0;
-        for (const entry of tiles.values()) {
-          if (entry.state !== "ready" || entry.baseState !== "ready") pending++;
-        }
+        for (const entry of tiles.values()) if (entry.state !== "ready") pending++;
         if (pending === 0 && inFlight === 0) {
           // метрики HUD — по кадрам уже загруженного вида, без всплесков загрузки
           frameDts.length = 0;
@@ -944,11 +658,9 @@ export async function createCityScene(
     if (dirty) {
       applyCamera();
       updateStream();
-      shadowDirty = true;
       dirty = false;
     }
     updateLod();
-    if (shadowDirty) updateShadowCamera();
     drainQueue();
     pump(PUMP_BUDGET);
     renderer.render(scene, camera);
@@ -983,10 +695,6 @@ export async function createCityScene(
             heapMB: current.heapMB,
             heightMix: current.heightMix,
             windowMix: current.windowMix,
-            windowPx: current.windowPx,
-            shadowsOn: current.shadowsOn,
-            greenPolys: current.greenPolys,
-            waterPolys: current.waterPolys,
           });
         }
       }
@@ -1026,68 +734,19 @@ export async function createCityScene(
     dirty = true;
   };
 
-  /* Драг одним пальцем/мышью и pinch двумя пальцами. Пока активны оба
-     указателя, драг выключен: жест не «дёргает» кадр (проверено сценарием
-     pinch в scripts/probe3d-city-phase2-shot.mjs). */
-  const pointers = new Map<number, { x: number; y: number }>();
   let dragging = false;
   let lastX = 0;
   let lastY = 0;
-  let pinchDistance = 0;
-  let pinchMidX = 0;
-  let pinchMidY = 0;
-
-  const pinchCenter = (): { x: number; y: number; distance: number } => {
-    const list = [...pointers.values()];
-    if (list.length < 2) return { x: 0, y: 0, distance: 0 };
-    const [a, b] = list;
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: (a.x + b.x) / 2 - rect.left,
-      y: (a.y + b.y) / 2 - rect.top,
-      distance: Math.hypot(a.x - b.x, a.y - b.y),
-    };
-  };
 
   const onPointerDown = (event: PointerEvent) => {
     if (event.button !== 0) return;
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    canvas.setPointerCapture(event.pointerId);
-    if (pointers.size >= 2) {
-      // Второй палец: драг отменяем, стартуем pinch от текущей дистанции.
-      dragging = false;
-      const center = pinchCenter();
-      pinchDistance = center.distance;
-      pinchMidX = center.x;
-      pinchMidY = center.y;
-      canvas.style.cursor = "grabbing";
-      return;
-    }
     dragging = true;
     lastX = event.clientX;
     lastY = event.clientY;
+    canvas.setPointerCapture(event.pointerId);
     canvas.style.cursor = "grabbing";
   };
-
   const onPointerMove = (event: PointerEvent) => {
-    const tracked = pointers.get(event.pointerId);
-    if (!tracked) return;
-    tracked.x = event.clientX;
-    tracked.y = event.clientY;
-
-    if (pointers.size >= 2) {
-      const center = pinchCenter();
-      if (pinchDistance > 0 && center.distance > 0) {
-        // Сдвиг середины — пан, разница дистанций — зум (пальцы шире → ближе).
-        panByScreen(center.x - pinchMidX, center.y - pinchMidY);
-        zoomAt(pinchDistance / center.distance, center.x, center.y);
-      }
-      pinchDistance = center.distance;
-      pinchMidX = center.x;
-      pinchMidY = center.y;
-      return;
-    }
-
     if (!dragging) return;
     const dx = event.clientX - lastX;
     const dy = event.clientY - lastY;
@@ -1095,24 +754,11 @@ export async function createCityScene(
     lastY = event.clientY;
     panByScreen(dx, dy);
   };
-
   const onPointerUp = (event: PointerEvent) => {
-    pointers.delete(event.pointerId);
-    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-    if (pointers.size === 1) {
-      // Остался один палец — продолжаем драг с него, без скачка.
-      const rest = [...pointers.values()][0];
-      dragging = true;
-      lastX = rest.x;
-      lastY = rest.y;
-      pinchDistance = 0;
-      return;
-    }
-    if (pointers.size === 0) {
-      dragging = false;
-      pinchDistance = 0;
-      canvas.style.cursor = "grab";
-    }
+    if (!dragging) return;
+    dragging = false;
+    canvas.releasePointerCapture(event.pointerId);
+    canvas.style.cursor = "grab";
   };
   const onWheel = (event: WheelEvent) => {
     event.preventDefault();
@@ -1138,9 +784,7 @@ export async function createCityScene(
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);
     outlineMaterial.resolution.set(width, height);
-    plate.setResolution(width, height);
     applyCamera();
-    plate.update(DISTRICT);
     dirty = true;
   };
 
@@ -1148,7 +792,6 @@ export async function createCityScene(
   applyCamera();
   updateLod();
   updateStream();
-  plate.update(DISTRICT);
   onStatus?.("гружу первые тайлы…");
 
   // Первые тайлы грузим заранее, чтобы кадр был не пустым.
@@ -1207,7 +850,6 @@ export async function createCityScene(
       built,
       evicted,
       requests,
-      baseRequests,
       fetchP50: round(percentile(timings.fetch, 0.5), 1),
       fetchP95: round(percentile(timings.fetch, 0.95), 1),
       parseP50: round(percentile(timings.parse, 0.5), 1),
@@ -1227,11 +869,6 @@ export async function createCityScene(
       canvas.removeEventListener("pointercancel", onPointerUp);
       canvas.removeEventListener("wheel", onWheel);
       for (const entry of [...tiles.values()]) removeTile(entry);
-      ground.geometry.dispose();
-      (ground.material as THREE.Material).dispose();
-      plate.dispose();
-      greenMaterial.dispose();
-      waterMaterial.dispose();
       fillMaterial.dispose();
       outlineMaterial.dispose();
       windowTexture.dispose();
