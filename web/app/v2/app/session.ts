@@ -28,6 +28,7 @@ import type { BuildingRoutes, FlatRoutes, IsoGeometry } from "../../map/tiles";
 import { readCamera } from "./camera-v2";
 import { V2_MAP_LIGHT, readFacadeTone, v2Palette } from "./palette-v2";
 import type { V2Tone } from "./palette-v2";
+import type { Scene3dHandle, Scene3dPick } from "../../v3d/scene3d";
 import { V2_SKIN } from "./skin-v2";
 
 // ── Корень сайта и адаптер URL данных ──────────────────────────────────────
@@ -143,6 +144,26 @@ export function readWorkParam(search: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
+// ── P3.6c · флаг 3D-сцены ───────────────────────────────────────────────────
+//
+// `?scene=3d` монтирует в `.v2app-canvas` сцену Three.js вместо MapLibre.
+// Флаг читается ТОЛЬКО эффектом на клиенте (SSR-безопасно, как `usePlateMode`):
+// при выключенном флаге не создаётся ни узел сцены, ни листенер, ни чанк —
+// MapLibre поднимается ровно как раньше.
+
+/** Режим сцены маршрута: `map` — MapLibre (дефолт), `3d` — Three.js. */
+export type V2SceneMode = "map" | "3d";
+
+/** `?scene=3d` — сцена; пусто/чужое значение — прежний MapLibre. */
+export function readSceneParam(search: string): V2SceneMode {
+  return new URLSearchParams(search).get("scene") === "3d" ? "3d" : "map";
+}
+
+/** `?debug=1` — HUD сцены с fps/кадром (только для 3D-сцены). */
+export function readDebugParam(search: string): boolean {
+  return new URLSearchParams(search).get("debug") === "1";
+}
+
 // ── P3.6 · тон «стена/крыша» и фасадные окна ────────────────────────────────
 //
 // `?tone=soft|hard` — вариант плоской краски объёма (палитра, не новый слой);
@@ -236,6 +257,8 @@ export function useV2Session(): V2Session {
   const findNearestHomeRef = useRef<((point: [number, number]) => Promise<void>) | null>(
     null,
   );
+  /** Последний тап по дому в 3D-сцене: чтобы карточка не искала дом повторно. */
+  const scenePickRef = useRef<Scene3dPick | null>(null);
   const applyVisibilityRef = useRef<((v: Visibility) => void) | null>(null);
   const applyThemeRef = useRef<((t: Theme) => void) | null>(null);
   const selectedRef = useRef<SelectedBuilding | null>(null);
@@ -312,6 +335,72 @@ export function useV2Session(): V2Session {
     // P3.6: флаги кадра читаем здесь, до старта движка: палитра тона и слой
     // окон должны быть на месте в первом кадре (без пересборки стиля).
     const search = typeof window === "undefined" ? "" : window.location.search;
+
+    // P3.6c: `?scene=3d` — вместо MapLibre в тот же контейнер монтируется
+    // сцена Three.js. Движок карты в этом режиме НЕ создаётся вовсе (два
+    // движка ели бы память), поэтому выбор дома идёт через свойства тайлов.
+    if (readSceneParam(search) === "3d") {
+      let cancelled = false;
+      let destroy: (() => void) | null = null;
+      void (async () => {
+        try {
+          const { mountScene3d } = await import("../../v3d/scene3d");
+          if (cancelled || !containerRef.current) return;
+          const handle = await mountScene3d(containerRef.current, {
+            debug: readDebugParam(search),
+            labels: true,
+            // Кадр продукта — не плоский план: высота 760 м даёт объём и окна
+            // (тот же ракурс, что в p2b-phone: Матросская Тишина и квартал).
+            view: { height: 760, cx: 325, cz: 240 },
+            onStatus: () => {
+              // Статус сцены в продукте не показываем: место занято оболочкой.
+            },
+            onPick: (hit) => {
+              if (!hit) return;
+              scenePickRef.current = hit;
+              // Тот же путь выбора, что у поиска и deep link.
+              selectRef.current?.(hit.id);
+            },
+          });
+          if (cancelled) {
+            handle.destroy();
+            return;
+          }
+          destroy = handle.destroy;
+          // Существующий контракт выбора: AppScreen/поиск зовут selectRef(id).
+          selectRef.current = (id) => {
+            const hit = scenePickRef.current?.id === id ? scenePickRef.current : handle.building(id);
+            if (!hit) return;
+            if (hit.isHome === false) {
+              showNotice("Нежилое здание. Индекс окружения считается только для жилых домов");
+              return;
+            }
+            setDeepLinkError(null);
+            updateSelected({
+              id: hit.id,
+              index: hit.index,
+              address: hit.address,
+              year: hit.year,
+              // Разбивки индекса в сцене нет: в карточке её не рисуем.
+              breakdown: null,
+            });
+          };
+          deselectRef.current = () => updateSelected(null);
+        } catch (error) {
+          if (cancelled) return;
+          const message = error instanceof Error ? error.message : String(error);
+          setFatalError(`3D-сцена не поднялась: ${message}`);
+        }
+      })();
+      return () => {
+        cancelled = true;
+        scenePickRef.current = null;
+        selectRef.current = null;
+        deselectRef.current = null;
+        destroy?.();
+      };
+    }
+
     const tone = readFacadeTone(search);
     const windows = readWindowsMode(search);
     // P3.5b: ракурс кадра — FOV и наклон. Дефолт из `camera-v2.ts`,

@@ -1,16 +1,18 @@
 /**
- * Проба Фазы 2: город на Three.js — стриминг тайлов buildings.pmtiles и
- * basemap.pmtiles по камере, батчинг (1 mesh заливки + 1 линия контура на
- * тайл, 2 меша зелени/воды), LOD по зуму (плоской план → экструзия → окна),
- * ортокамера с паном, зумом и pinch-жестом на два пальца.
+ * v3d — переиспользуемая 3D-сцена города на Three.js.
  *
- * Что добавлено к Фазе 1 и проверяется числом:
- *  1) второй конвейер basemap.pmtiles: земля/вода/зелень плоскими полигонами;
- *  2) плита под видимой областью — 14 м торца, hazard 45° #F2671B, светлая
- *     кромка; тень домов на землю/плиту (shadow map только на ближнем/среднем
- *     LOD, на дальнем свет без shadow pass);
- *  3) окна включаются по ФАКТИЧЕСКОМУ размеру ячейки в пикселях: меньше 3 px —
- *     плоский тон, 3–5 px — плавное включение (на телефоне «перфорации» нет).
+ * Фаза 2b перенесена из пробы `/v2/probe3d/city/` без дублирования: и проба,
+ * и продуктовый маршрут `/v2/app/?scene=3d` монтируют один и тот же модуль.
+ *
+ * Что умеет сцена: стриминг тайлов buildings.pmtiles и basemap.pmtiles по
+ * камере, батчинг (1 mesh заливки + 1 линия контура на тайл, 2 меша зелени/
+ * воды), LOD по зуму (плоской план → экструзия → окна), ортокамера с паном,
+ * зумом, pinch-жестом на два пальца и тапом по дому (рейкаст → id).
+ *
+ * Публичный контракт: `mountScene3d(container, options)` → handle с
+ * `destroy / resize / pick / setView` (и служебными snapshot/measure для
+ * приёмки). Сцена сама создаёт canvas, выноски и HUD `?debug=1` внутри
+ * переданного контейнера — страница отвечает только за оболочку.
  *
  * Вся сцена в метрах от ORIGIN (см. projection.ts), меши без трансформаций.
  */
@@ -33,7 +35,7 @@ import {
   tileYForLat,
   type XY,
 } from "./projection";
-import { createArchive, parseTile, type Building } from "./tiles";
+import { createArchive, parseTile, pointInRing, ringEdgeDistance, type Building } from "./tiles";
 import { WINDOW_CELL_W, TileGeometryBuilder, type TileGeometry } from "./geometry";
 import {
   areaGeometryBytes,
@@ -69,6 +71,7 @@ import {
   createWindowTexture,
   type LodUniforms,
 } from "./materials";
+import "./scene3d.css";
 
 /* ---------------------------------------------------------------- параметры */
 
@@ -128,7 +131,7 @@ const avg = (values: number[]): number =>
 
 /* -------------------------------------------------------------------- типы */
 
-export type CityStats = {
+export type Scene3dStats = {
   buildings: number;
   noRoof: number;
   tiles: number;
@@ -223,17 +226,54 @@ export type TileTimings = {
   samples: { parse: number[]; build: number[]; total: number[]; fetch: number[] };
 };
 
-export type CityHandle = {
-  stats: CityStats;
-  snapshot: () => CityStats;
+/** Что сцена знает о доме под тапом — ровно свойства тайла, без выдумок. */
+export type Scene3dPick = {
+  id: number;
+  height: number;
+  /** Центр пятна в метрах сцены (x, z). */
+  center: [number, number];
+  address: string | null;
+  index: number | null;
+  year: number | null;
+  /**
+   * `is_home` из тайла: true/false — свойство есть; null — в архиве его нет,
+   * и отличить нежилое по данным нельзя (честный null, а не «дом»).
+   */
+  isHome: boolean | null;
+};
+
+export type Scene3dView = { cx: number; cz: number; height: number };
+
+export type Scene3dOptions = {
+  /** `?debug=1`: HUD fps/кадр. Ручка window.__v2Scene3d есть всегда, как __map. */
+  debug?: boolean;
+  /** Выноски (чёрные плашки с линиями). По умолчанию есть. */
+  labels?: boolean;
+  onStatus?: (text: string) => void;
+  onStats?: (stats: Scene3dStats) => void;
+  /** Тап/клик по дому: id и свойства. Пустое место — null. */
+  onPick?: (hit: Scene3dPick | null) => void;
+  /** Стартовый вид: центр в метрах сцены и высота кадра. */
+  view?: Partial<Scene3dView>;
+};
+
+export type Scene3dHandle = {
+  stats: Scene3dStats;
+  snapshot: () => Scene3dStats;
   measure: (frames?: number, options?: { panX?: number; panZ?: number }) => Promise<MeasureResult>;
   waitForStream: (timeoutMs?: number) => Promise<void>;
-  setView: (next: { cx?: number; cz?: number; height?: number }) => void;
+  /** Поставить камеру: центр [x, z] в метрах и высота кадра, м. */
+  setView: (center: [number, number] | null, heightM?: number | null) => void;
+  currentView: () => Scene3dView;
   panBy: (dx: number, dz: number) => void;
   zoomBy: (factor: number) => void;
-  resize: (width: number, height: number) => void;
+  resize: (width?: number, height?: number) => void;
+  /** Рейкаст по домам: экранные clientX/clientY → дом или null. */
+  pick: (clientX: number, clientY: number) => Scene3dPick | null;
+  /** Дом по id среди загруженных тайлов (для карточки). */
+  building: (id: number) => Scene3dPick | null;
   tileTimings: () => TileTimings;
-  dispose: () => void;
+  destroy: () => void;
   debug: {
     scene: THREE.Scene;
     camera: THREE.OrthographicCamera;
@@ -242,11 +282,11 @@ export type CityHandle = {
   };
 };
 
-export type CityGlobal = CityHandle & { ready: boolean; error?: string };
+export type Scene3dGlobal = Scene3dHandle & { ready: boolean; error?: string };
 
 declare global {
   interface Window {
-    __probe3dCity?: Partial<CityGlobal> & { ready: boolean; error?: string };
+    __v2Scene3d?: Partial<Scene3dGlobal> & { ready: boolean; error?: string };
   }
 }
 
@@ -311,15 +351,63 @@ function isoDirection(): THREE.Vector3 {
   ).normalize();
 }
 
+/* -------------------------------------------------------------------- HUD */
+
+type Hud = { paint: (stats: Scene3dStats) => void; destroy: () => void };
+
+/**
+ * Отладочный HUD `?debug=1`: 4 короткие строки, кегль 12 px — fps/кадр,
+ * draw/треуг, окна/тени, буфер/выноски. На телефоне почти не закрывает сцену;
+ * слой `pointer-events: none`, контролы оболочки выше.
+ */
+function createHud(host: HTMLElement): Hud {
+  const root = document.createElement("div");
+  root.className = "v3d-hud";
+  root.dataset.v3dHud = "1";
+  root.setAttribute("aria-hidden", "true");
+  const lines = Array.from({ length: 4 }, () => {
+    const line = document.createElement("div");
+    line.className = "v3d-hud__line";
+    root.appendChild(line);
+    return line;
+  });
+  const short = (n: number): string =>
+    n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n);
+  host.appendChild(root);
+  return {
+    paint: (stats) => {
+      lines[0].textContent = `${stats.fps} fps · кадр ${stats.frameMs} мс · p95 ${stats.frameP95}`;
+      lines[1].textContent =
+        `draw ${stats.calls} · треуг ${short(stats.triangles)} · тайлы ${stats.tiles} · дома ${short(stats.buildings)}`;
+      lines[2].textContent =
+        `H ${stats.heightM} м · окна ${stats.windowPx}→${stats.windowPxEff} px · ` +
+        `тени ${stats.shadowsOn ? stats.shadowMap : "выкл"}`;
+      lines[3].textContent =
+        `буфер ${stats.bufferMB} МБ · heap ${stats.heapMB} МБ · выносок ${stats.labelsVisible}/${stats.labels}`;
+    },
+    destroy: () => root.remove(),
+  };
+}
+
 /* -------------------------------------------------------------------- сцена */
 
-export async function createCityScene(
-  canvas: HTMLCanvasElement,
-  host: HTMLElement,
-  options: { onStats?: (stats: CityStats) => void; onStatus?: (text: string) => void } = {},
-): Promise<CityHandle> {
+export async function mountScene3d(
+  container: HTMLElement,
+  options: Scene3dOptions = {},
+): Promise<Scene3dHandle> {
   const onStats = options.onStats;
   const onStatus = options.onStatus;
+  const debugMode = options.debug === true;
+  const showLabels = options.labels !== false;
+  const host = container;
+
+  const canvas = document.createElement("canvas");
+  canvas.className = "v3d-canvas";
+  canvas.dataset.v3dCanvas = "1";
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", "Трёхмерная сцена Москвы");
+  host.appendChild(canvas);
+  const hud = debugMode ? createHud(host) : null;
 
   onStatus?.("открываю buildings.pmtiles…");
   const archive: PMTiles = createArchive();
@@ -357,7 +445,11 @@ export async function createCityScene(
   const { material: roadMaterial, uniforms: roadUniforms } = createRoadMaterial(DISTRICT);
 
   const origin = metersAt(ORIGIN.lon, ORIGIN.lat);
-  const view = { cx: origin[0], cz: origin[1], height: 2200 };
+  const view = {
+    cx: options.view?.cx ?? origin[0],
+    cz: options.view?.cz ?? origin[1],
+    height: options.view?.height ?? 2200,
+  };
 
   let width = host.clientWidth || 1280;
   let height = host.clientHeight || 720;
@@ -980,7 +1072,7 @@ export async function createCityScene(
     };
   };
 
-  const snapshot = (): CityStats => {
+  const snapshot = (): Scene3dStats => {
     const { buildings, bytes, ready, loading, noRoof, greenPolys, waterPolys, roads, roadBytes } = totals();
     const info = renderer.info;
     const frameMs = avg(frameDts);
@@ -1071,10 +1163,12 @@ export async function createCityScene(
 
   /* --------------------------------------------------------------- выноски */
 
-  const labelLayer = document.createElement("div");
-  labelLayer.className = "city-labels";
-  labelLayer.setAttribute("aria-hidden", "true");
-  host.appendChild(labelLayer);
+  const labelLayer = showLabels ? document.createElement("div") : null;
+  if (labelLayer) {
+    labelLayer.className = "city-labels";
+    labelLayer.setAttribute("aria-hidden", "true");
+    host.appendChild(labelLayer);
+  }
 
   type LabelHandle = {
     spec: (typeof ANNOTATIONS)[number];
@@ -1086,20 +1180,22 @@ export async function createCityScene(
     plateH: number;
   };
 
-  const labels: LabelHandle[] = ANNOTATIONS.map((spec) => {
-    const root = document.createElement("div");
-    root.className = "city-label";
-    const dot = document.createElement("i");
-    dot.className = "city-label__dot";
-    const line = document.createElement("i");
-    line.className = "city-label__line";
-    const plate = document.createElement("span");
-    plate.className = "city-label__plate";
-    plate.textContent = spec.text;
-    root.append(dot, line, plate);
-    labelLayer.appendChild(root);
-    return { spec, root, dot, line, plate, plateW: 0, plateH: 0 };
-  });
+  const labels: LabelHandle[] = labelLayer
+    ? ANNOTATIONS.map((spec) => {
+        const root = document.createElement("div");
+        root.className = "city-label";
+        const dot = document.createElement("i");
+        dot.className = "city-label__dot";
+        const line = document.createElement("i");
+        line.className = "city-label__line";
+        const plate = document.createElement("span");
+        plate.className = "city-label__plate";
+        plate.textContent = spec.text;
+        root.append(dot, line, plate);
+        labelLayer.appendChild(root);
+        return { spec, root, dot, line, plate, plateW: 0, plateH: 0 };
+      })
+    : [];
 
   let labelsVisible = 0;
   const labelVec = new THREE.Vector3();
@@ -1217,10 +1313,12 @@ export async function createCityScene(
     }
     lastTime = time;
 
-    if ((forceStats || time - lastStatsAt > 250) && onStats) {
+    if ((forceStats || time - lastStatsAt > 250) && (onStats || hud)) {
       lastStatsAt = time;
       forceStats = false;
-      onStats(snapshot());
+      const current = snapshot();
+      hud?.paint(current);
+      onStats?.(current);
     }
   };
 
@@ -1229,6 +1327,96 @@ export async function createCityScene(
   /* ------------------------------------------------------------------ ввод */
 
   const worldPerPx = () => view.height / height;
+
+  /* ---------------------------------------------------- тап по дому (рейкаст) */
+
+  /** Допуск тапа по стене, м: точка попадания лежит на ребре пятна. */
+  const PICK_TOLERANCE_M = 3;
+  /** Тап — это касание без движения: сдвиг больше 8 px уже драг. */
+  const TAP_MOVE_PX = 8;
+  const TAP_MAX_MS = 700;
+
+  const raycaster = new THREE.Raycaster();
+  const pickNdc = new THREE.Vector2();
+
+  const toPick = (building: Building): Scene3dPick => ({
+    id: building.id,
+    height: building.height,
+    center: [building.center[0], building.center[1]],
+    address: building.address,
+    index: building.index,
+    year: building.year,
+    isHome: building.isHome,
+  });
+
+  /** Дом под мировой точкой: попадание внутрь пятна или в 3 м от стены. */
+  const buildingAt = (x: number, y: number, z: number): Building | null => {
+    let best: Building | null = null;
+    let bestDistance = PICK_TOLERANCE_M;
+    for (const entry of tiles.values()) {
+      if (!entry.buildings || entry.state !== "ready") continue;
+      for (const building of entry.buildings) {
+        const [minX, minZ, maxX, maxZ] = building.bbox;
+        if (x < minX - PICK_TOLERANCE_M || x > maxX + PICK_TOLERANCE_M) continue;
+        if (z < minZ - PICK_TOLERANCE_M || z > maxZ + PICK_TOLERANCE_M) continue;
+        // Тап выше крыши — это небо, ниже земли — плита.
+        if (y > building.height + 2 || y < -2) continue;
+        let distance = Infinity;
+        for (const poly of building.polys) {
+          let inside = pointInRing(x, z, poly.outer.pts);
+          if (inside) {
+            for (const hole of poly.holes) {
+              if (pointInRing(x, z, hole.pts)) {
+                inside = false;
+                break;
+              }
+            }
+          }
+          if (inside) {
+            distance = 0;
+            break;
+          }
+          distance = Math.min(distance, ringEdgeDistance(x, z, poly.outer.pts));
+        }
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = building;
+        }
+      }
+    }
+    return best;
+  };
+
+  const pick = (clientX: number, clientY: number): Scene3dPick | null => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    pickNdc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    raycaster.setFromCamera(pickNdc, camera);
+    const meshes: THREE.Object3D[] = [];
+    for (const entry of tiles.values()) {
+      if (entry.mesh && entry.state === "ready") meshes.push(entry.mesh);
+    }
+    if (meshes.length === 0) return null;
+    // Только заливка домов: земля/вода/дороги/контуры — не цели тапа.
+    const hits = raycaster.intersectObjects(meshes, false);
+    if (hits.length === 0) return null;
+    const point = hits[0].point;
+    const building = buildingAt(point.x, point.y, point.z);
+    return building ? toPick(building) : null;
+  };
+
+  const buildingById = (id: number): Scene3dPick | null => {
+    for (const entry of tiles.values()) {
+      if (!entry.buildings) continue;
+      for (const building of entry.buildings) {
+        if (building.id === id) return toPick(building);
+      }
+    }
+    return null;
+  };
 
   const panByScreen = (dx: number, dy: number) => {
     const w = worldPerPx();
@@ -1260,6 +1448,7 @@ export async function createCityScene(
   let pinchDistance = 0;
   let pinchMidX = 0;
   let pinchMidY = 0;
+  const tap = { x: 0, y: 0, at: 0, moved: false, pinch: false, active: false };
 
   const pinchCenter = (): { x: number; y: number; distance: number } => {
     const list = [...pointers.values()];
@@ -1276,10 +1465,17 @@ export async function createCityScene(
   const onPointerDown = (event: PointerEvent) => {
     if (event.button !== 0) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    canvas.setPointerCapture(event.pointerId);
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Синтетический указатель (e2e/жест из CDP) может быть не «активным»:
+      // захват не обязателен, жест и так идёт в canvas.
+    }
     if (pointers.size >= 2) {
       // Второй палец: драг отменяем, стартуем pinch от текущей дистанции.
       dragging = false;
+      tap.active = false;
+      tap.pinch = true;
       const center = pinchCenter();
       pinchDistance = center.distance;
       pinchMidX = center.x;
@@ -1287,6 +1483,13 @@ export async function createCityScene(
       canvas.style.cursor = "grabbing";
       return;
     }
+    // Первый палец: кандидат в тап по дому (драг отменит его сдвигом).
+    tap.active = true;
+    tap.pinch = false;
+    tap.moved = false;
+    tap.at = performance.now();
+    tap.x = event.clientX;
+    tap.y = event.clientY;
     dragging = true;
     lastX = event.clientX;
     lastY = event.clientY;
@@ -1300,6 +1503,8 @@ export async function createCityScene(
     tracked.y = event.clientY;
 
     if (pointers.size >= 2) {
+      tap.active = false;
+      tap.pinch = true;
       const center = pinchCenter();
       if (pinchDistance > 0 && center.distance > 0) {
         // Сдвиг середины — пан, разница дистанций — зум (пальцы шире → ближе).
@@ -1313,6 +1518,9 @@ export async function createCityScene(
     }
 
     if (!dragging) return;
+    if (Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > TAP_MOVE_PX) {
+      tap.moved = true;
+    }
     const dx = event.clientX - lastX;
     const dy = event.clientY - lastY;
     lastX = event.clientX;
@@ -1322,7 +1530,11 @@ export async function createCityScene(
 
   const onPointerUp = (event: PointerEvent) => {
     pointers.delete(event.pointerId);
-    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    try {
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    } catch {
+      // См. onPointerDown: захвата могло не быть.
+    }
     if (pointers.size === 1) {
       // Остался один палец — продолжаем драг с него, без скачка.
       const rest = [...pointers.values()][0];
@@ -1330,12 +1542,21 @@ export async function createCityScene(
       lastX = rest.x;
       lastY = rest.y;
       pinchDistance = 0;
+      tap.active = false;
       return;
     }
     if (pointers.size === 0) {
+      const isTap =
+        event.type === "pointerup" &&
+        tap.active &&
+        !tap.moved &&
+        !tap.pinch &&
+        performance.now() - tap.at <= TAP_MAX_MS;
+      tap.active = false;
       dragging = false;
       pinchDistance = 0;
       canvas.style.cursor = "grab";
+      if (isTap) options.onPick?.(pick(event.clientX, event.clientY));
     }
   };
   const onWheel = (event: WheelEvent) => {
@@ -1395,7 +1616,7 @@ export async function createCityScene(
 
   const stats = snapshot();
 
-  const handle: CityHandle = {
+  const handle: Scene3dHandle = {
     stats,
     snapshot: () => {
       const next = snapshot();
@@ -1404,15 +1625,20 @@ export async function createCityScene(
     },
     measure,
     waitForStream,
-    setView: (next) => {
-      if (next.cx !== undefined) view.cx = next.cx;
-      if (next.cz !== undefined) view.cz = next.cz;
-      if (next.height !== undefined) view.height = Math.min(6000, Math.max(70, next.height));
+    setView: (center, heightM) => {
+      if (center) {
+        view.cx = center[0];
+        view.cz = center[1];
+      }
+      if (heightM !== undefined && heightM !== null) {
+        view.height = Math.min(6000, Math.max(70, heightM));
+      }
       dirty = true;
       forceStats = true;
       // HUD должен показывать кадры ЭТОГО вида, а не загрузку предыдущего.
       frameDts.length = 0;
     },
+    currentView: () => ({ cx: view.cx, cz: view.cz, height: view.height }),
     panBy: (dx, dz) => {
       view.cx += dx;
       view.cz += dz;
@@ -1425,11 +1651,16 @@ export async function createCityScene(
       forceStats = true;
     },
     resize: (nextWidth, nextHeight) => {
-      applySize(nextWidth, nextHeight);
+      applySize(
+        nextWidth ?? host.clientWidth,
+        nextHeight ?? host.clientHeight,
+      );
       renderer.render(scene, camera);
       forceStats = true;
       frameDts.length = 0;
     },
+    pick,
+    building: buildingById,
     tileTimings: () => ({
       built,
       evicted,
@@ -1445,7 +1676,7 @@ export async function createCityScene(
       totalP95: round(percentile(timings.total, 0.95), 1),
       samples: timings,
     }),
-    dispose: () => {
+    destroy: () => {
       cancelAnimationFrame(raf);
       observer.disconnect();
       canvas.removeEventListener("pointerdown", onPointerDown);
@@ -1454,7 +1685,8 @@ export async function createCityScene(
       canvas.removeEventListener("pointercancel", onPointerUp);
       canvas.removeEventListener("wheel", onWheel);
       for (const entry of [...tiles.values()]) removeTile(entry);
-      labelLayer.remove();
+      labelLayer?.remove();
+      hud?.destroy();
       ground.geometry.dispose();
       (ground.material as THREE.Material).dispose();
       plate.dispose();
@@ -1465,12 +1697,15 @@ export async function createCityScene(
       outlineMaterial.dispose();
       windowTexture.dispose();
       renderer.dispose();
-      delete window.__probe3dCity;
+      canvas.remove();
+      delete window.__v2Scene3d;
     },
     debug: { scene, camera, renderer, lod },
   };
 
-  window.__probe3dCity = { ...handle, ready: true };
+  // Ручка наружу — как `window.__map` у движка: ею проверяют сцену e2e и
+  // скрипты кадров. HUD при этом создаётся только под `?debug=1`.
+  window.__v2Scene3d = { ...handle, ready: true };
   onStatus?.("");
   return handle;
 }
