@@ -38,6 +38,7 @@ import {
 } from "./projection";
 import { createArchive, parseTile, pointInRing, ringEdgeDistance, type Building } from "./tiles";
 import { WINDOW_CELL_W, TileGeometryBuilder, buildSelectionGeometry, type TileGeometry } from "./geometry";
+import { paintForColorMode, type ColorMode } from "./color-modes";
 import {
   areaGeometryBytes,
   buildAreaGeometry,
@@ -306,6 +307,11 @@ export type Scene3dOptions = {
   labels?: boolean;
   /** Подсветка выбранного дома: outline (дефолт) | fill | marker. */
   selectionMode?: Scene3dSelectionMode;
+  /**
+   * `?color=a|b|c` — вариант палитры домов (§1 документа). Не задан — палитра
+   * Фазы 0 по хешу id, то есть утверждённый кадр байт в байт.
+   */
+  colorMode?: ColorMode;
   onStatus?: (text: string) => void;
   onStats?: (stats: Scene3dStats) => void;
   /** Тап/клик по дому: id и свойства. Пустое место — null. */
@@ -906,6 +912,9 @@ export async function mountScene3d(
       });
   };
 
+  /** `?color=a|b|c` — палитра домов (§1); null — утверждённый кадр без правок. */
+  const colorMode: ColorMode | null = options.colorMode ?? null;
+
   const startFetch = (entry: TileEntry) => {
     entry.state = "fetch";
     inFlight++;
@@ -947,7 +956,11 @@ export async function mountScene3d(
         timings.parse.push(entry.parseMs);
         entry.buildings = buildings;
         entry.count = buildings.length;
-        entry.builder = new TileGeometryBuilder();
+        entry.builder = new TileGeometryBuilder(
+          colorMode
+            ? (building) => paintForColorMode(colorMode, building.index)
+            : undefined,
+        );
         entry.state = "build";
       })
       .catch((error) => {

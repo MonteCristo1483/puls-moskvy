@@ -33,6 +33,9 @@ import type {
   Scene3dPick,
   Scene3dSelectionMode,
 } from "../../v3d/scene3d";
+// Только тип: статический импорт `color-modes` потащил бы `three` в чанк
+// маршрута. Разбор флага — рядом с `readSelectionMode`, как у остальных.
+import type { ColorMode } from "../../v3d/color-modes";
 import {
   ensureIndex3d,
   hasIndex3dEntry,
@@ -211,6 +214,15 @@ export function readDebugParam(search: string): boolean {
 export function readSelectionMode(search: string): Scene3dSelectionMode {
   const raw = new URLSearchParams(search).get("sel");
   return raw === "fill" || raw === "marker" ? raw : "outline";
+}
+
+/**
+ * `?color=a|b|c` — вариант палитры домов в 3D (§1 документа 3D-COLOR-SELECTION).
+ * Без флага — `null`: палитра Фазы 0 по хешу id, утверждённый кадр не меняется.
+ */
+export function readColorModeParam(search: string): ColorMode | null {
+  const raw = new URLSearchParams(search).get("color");
+  return raw === "a" || raw === "b" || raw === "c" ? raw : null;
 }
 
 // ── P3.6 · тон «стена/крыша» и фасадные окна ────────────────────────────────
@@ -494,6 +506,8 @@ export function useV2Session(): V2Session {
             labels: true,
             // ?sel= — вариант подсветки выбора (по умолчанию кислотный контур).
             selectionMode: readSelectionMode(search),
+            // ?color= — палитра домов (§1); без флага — кадр Фазы 0.
+            colorMode: readColorModeParam(search) ?? undefined,
             // Кадр продукта — не плоский план: высота 760 м даёт объём и окна
             // (тот же ракурс, что в p2b-phone: Матросская Тишина и квартал).
             view: { height: 760, cx: 325, cz: 240 },
