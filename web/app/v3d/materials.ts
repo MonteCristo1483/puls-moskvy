@@ -66,6 +66,13 @@ export type LodUniforms = {
   uWindowNight: { value: number };
   /** Цвет свечения окна (линейный). */
   uWindowGlow: { value: THREE.Vector3 };
+  /**
+   * Ночь 0…1 — подъём краски крыши для палитр с `nightLift` (D/E/F).
+   * Без `?color=` (и у A/B/C) остаётся 0: кадр не меняется ни на пиксель.
+   */
+  uNightMix: { value: number };
+  /** Множитель краски крыши ночью, линейный: 0,9 от дневного токена. */
+  uNightPaint: { value: number };
 };
 
 const VERTEX = /* glsl */ `
@@ -103,6 +110,8 @@ uniform float uSunBaseY;
 uniform float uSunY;
 uniform float uWindowNight;
 uniform vec3 uWindowGlow;
+uniform float uNightMix;
+uniform float uNightPaint;
 
 varying vec3 vColor;
 varying vec3 vNormal;
@@ -127,6 +136,14 @@ void main() {
   // vWindow: 1 — стена, 0 — крыша (см. geometry.ts); окна только на стенах.
   float wall = vWindow * uWindowMix;
   base *= mix(1.0, cell, wall);
+  // Ночью краска не гаснет вместе со стенами: это слой данных, а не свет.
+  // Поднимаем только ЗАЛИВКУ (L* ≤ 46 у всех красок D/E/F), бумага (L* ≥ 93)
+  // остаётся в темноте — по ней считается «painted». Так D/E (краска на крыше)
+  // и F (краска на стене) ведут себя одинаково, а стены-бумага и крыши-бумага
+  // ночью не светятся. При uNightMix = 0 (дефолт и A/B/C) выражение ровно ноль.
+  float luma = dot(vColor, vec3(0.2126, 0.7152, 0.0722));
+  float painted = 1.0 - smoothstep(0.30, 0.55, luma);
+  base = mix(base, vColor * uNightPaint, painted * uNightMix);
   // Ночью ячейка окна светится: emissive-вклад сверх затемнённой стены.
   // Днём uWindowNight = 0 — выражение ровно ноль и кадр не меняется.
   float glass = clamp((1.0 - cell) / 0.78, 0.0, 1.0) * wall * uWindowNight;
@@ -176,6 +193,8 @@ export function createFillMaterial(windowTexture: THREE.Texture): FillMaterial {
     uSunY: { value: SUN_BASE_Y },
     uWindowNight: { value: 0 },
     uWindowGlow: { value: WINDOW_GLOW.clone() },
+    uNightMix: { value: 0 },
+    uNightPaint: { value: 0.9 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
