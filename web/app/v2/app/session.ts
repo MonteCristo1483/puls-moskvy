@@ -25,6 +25,7 @@ import type { SearchItem } from "../../search-box";
 import type { Theme } from "../../theme";
 import { mountMap } from "../../map/engine";
 import type { BuildingRoutes, FlatRoutes, IsoGeometry } from "../../map/tiles";
+import { readCamera } from "./camera-v2";
 import { V2_MAP_LIGHT, readFacadeTone, v2Palette } from "./palette-v2";
 import type { V2Tone } from "./palette-v2";
 import { V2_SKIN } from "./skin-v2";
@@ -313,6 +314,9 @@ export function useV2Session(): V2Session {
     const search = typeof window === "undefined" ? "" : window.location.search;
     const tone = readFacadeTone(search);
     const windows = readWindowsMode(search);
+    // P3.5b: ракурс кадра — FOV и наклон. Дефолт из `camera-v2.ts`,
+    // `?fov=&pitch=` позволяют сравнить пары без пересборки сайта.
+    const camera = readCamera(search);
     return mountMap({
         containerRef,
         selected,
@@ -331,6 +335,8 @@ export function useV2Session(): V2Session {
         // P3.6: `?windows=off` не создаёт слой `buildings-facade`.
         skinV2:
           windows === "near" ? V2_SKIN : { ...V2_SKIN, facadeWindows: false },
+        // P3.5b: ракурс кадра — тот же на всё время жизни карты.
+        camera,
         setSearchItems,
         setDeepLinkError,
         setNotice,
