@@ -19,6 +19,7 @@
 
 import * as THREE from "three";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { PMTiles } from "pmtiles";
 import {
@@ -36,7 +37,7 @@ import {
   type XY,
 } from "./projection";
 import { createArchive, parseTile, pointInRing, ringEdgeDistance, type Building } from "./tiles";
-import { WINDOW_CELL_W, TileGeometryBuilder, type TileGeometry } from "./geometry";
+import { WINDOW_CELL_W, TileGeometryBuilder, buildSelectionGeometry, type TileGeometry } from "./geometry";
 import {
   areaGeometryBytes,
   buildAreaGeometry,
@@ -74,6 +75,8 @@ import {
   WALL_LIGHT,
   createFillMaterial,
   createOutlineMaterial,
+  createSelectionFillMaterial,
+  createSelectionLineMaterial,
   createWindowTexture,
   type LodUniforms,
 } from "./materials";
@@ -106,6 +109,19 @@ const MAX_TILES = 40;
 const PUMP_BUDGET = 4;
 /** Высота кадра при переходе к дому (продуктовый диапазон 400–760 м). */
 const FOCUS_HEIGHT_M = 520;
+/**
+ * Длительность перелёта камеры, мс. 620 — в окне 300–1200 мс e2e и заметно
+ * короче «карточка открылась, а дом ещё едет»: карточка ждёт стабилизации.
+ */
+const FLIGHT_MS = 620;
+/**
+ * Подъём цели над центром кадра при переезде к дому, доля высоты кадра.
+ * Карточка занимает нижние ~2/3 телефона, поэтому дом, приколотый к центру,
+ * оказывается за ней — тот же «нашёл и потерял». Поднимаем камеру вниз по
+ * экранной вертикали: точка кадра уезжает вверх, координаты cx/cz остаются
+ * координатами дома (их читают тесты и `?building=`).
+ */
+const FOCUS_LIFT_SHARE = 0.3;
 /** Сколько ждём дом в потоке тайлов после переезда камеры. */
 const FOCUS_TIMEOUT_MS = 8000;
 /** Сколько тайлов грузим одновременно. */
@@ -265,13 +281,27 @@ export type Scene3dPick = {
   isHome: boolean | null;
 };
 
-export type Scene3dView = { cx: number; cz: number; height: number };
+/** Вариант подсветки выбранного дома: `?sel=outline|fill|marker`. */
+export type Scene3dSelectionMode = "outline" | "fill" | "marker";
+
+/** Что сцена считает выбранным: id дома и вариант подсветки. */
+export type Scene3dSelection = { id: number | null; mode: Scene3dSelectionMode };
+
+export type Scene3dView = {
+  cx: number;
+  cz: number;
+  height: number;
+  /** Перелёт закончен: камера стоит на цели (e2e ждёт этого, а не сна). */
+  settled: boolean;
+};
 
 export type Scene3dOptions = {
   /** `?debug=1`: HUD fps/кадр. Ручка window.__v2Scene3d есть всегда, как __map. */
   debug?: boolean;
   /** Выноски (чёрные плашки с линиями). По умолчанию есть. */
   labels?: boolean;
+  /** Подсветка выбранного дома: outline (дефолт) | fill | marker. */
+  selectionMode?: Scene3dSelectionMode;
   onStatus?: (text: string) => void;
   onStats?: (stats: Scene3dStats) => void;
   /** Тап/клик по дому: id и свойства. Пустое место — null. */
@@ -285,7 +315,11 @@ export type Scene3dHandle = {
   snapshot: () => Scene3dStats;
   measure: (frames?: number, options?: { panX?: number; panZ?: number }) => Promise<MeasureResult>;
   waitForStream: (timeoutMs?: number) => Promise<void>;
-  /** Поставить камеру: центр [x, z] в метрах и высота кадра, м. */
+  /**
+   * Поставить камеру: центр [x, z] в метрах и высота кадра, м.
+   * Переход плавный (~620 мс, ease-in-out) — как у переезда к дому;
+   * `currentView().settled` говорит, когда камера уже стоит на цели.
+   */
   setView: (center: [number, number] | null, heightM?: number | null) => void;
   /**
    * Свет по таймлайну: минуты от московской полуночи. `null` — «Сейчас»,
@@ -302,11 +336,15 @@ export type Scene3dHandle = {
   /** Дом по id среди загруженных тайлов (для карточки). */
   building: (id: number) => Scene3dPick | null;
   /**
-   * Переезд к дому: камера встаёт на его координаты (метры сцены), затем
-   * дом поллится в потоке тайлов до 8 с. null — дом не появился.
-   * Область плиты проверяет вызывающая сторона (`isInScene3dDistrict`).
+   * Переезд к дому: плавный перелёт камеры на его координаты (метры сцены),
+   * затем дом поллится в потоке тайлов до 8 с. Промис резолвится, когда камера
+   * уже стабилизировалась и дом есть в тайлах (тесту не нужен сон).
+   * null — дом не появился. Область плиты проверяет вызывающая сторона.
    */
   focusBuilding: (id: number, coords: [number, number]) => Promise<Scene3dPick | null>;
+  /** Подсветка выбранного дома; null — погасить (карточка закрыта). */
+  selectBuilding: (id: number | null) => void;
+  selection: () => Scene3dSelection;
   tileTimings: () => TileTimings;
   destroy: () => void;
   debug: {
@@ -436,6 +474,11 @@ export async function mountScene3d(
   const onStatus = options.onStatus;
   const debugMode = options.debug === true;
   const showLabels = options.labels !== false;
+  /** Вариант подсветки выбора; чужие значения — дефолтный контур. */
+  const selectionMode: Scene3dSelectionMode =
+    options.selectionMode === "fill" || options.selectionMode === "marker"
+      ? options.selectionMode
+      : "outline";
   const host = container;
 
   const canvas = document.createElement("canvas");
@@ -479,6 +522,10 @@ export async function mountScene3d(
   const windowTexture = createWindowTexture();
   const { material: fillMaterial, uniforms: lod } = createFillMaterial(windowTexture);
   const { material: outlineMaterial } = createOutlineMaterial(lod, 1, 1);
+  // Подсветка выбранного дома: материалы живут всё время сцены, но объекты
+  // появляются только при выборе — дефолтный кадр их не рисует вовсе.
+  const selectionFillMaterial = createSelectionFillMaterial();
+  const selectionLineMaterial = createSelectionLineMaterial(1, 1);
   const { material: roadMaterial, uniforms: roadUniforms } = createRoadMaterial(DISTRICT);
 
   const origin = metersAt(ORIGIN.lon, ORIGIN.lat);
@@ -486,7 +533,33 @@ export async function mountScene3d(
     cx: options.view?.cx ?? origin[0],
     cz: options.view?.cz ?? origin[1],
     height: options.view?.height ?? 2200,
+    /**
+     * Подъём цели над центром кадра, доля высоты (0 — обычный вид). Ненулевой
+     * только при переезде к дому: карточка занимает низ телефона, и дом в
+     * центре был бы за ней. cx/cz при этом остаются координатами дома.
+     */
+    liftShare: 0,
   };
+
+  /** Перелёт камеры: от вида на старте к цели, ease-in-out, ~620 мс. */
+  type Flight = {
+    started: number;
+    duration: number;
+    fromCx: number;
+    fromCz: number;
+    fromHeight: number;
+    fromLift: number;
+    toCx: number;
+    toCz: number;
+    toHeight: number;
+    toLift: number;
+  };
+  let flight: Flight | null = null;
+  /** Камера стоит на цели: false, пока идёт перелёт (см. currentView().settled). */
+  let settled = true;
+
+  const easeInOut = (t: number): number =>
+    t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
   let width = host.clientWidth || 1280;
   let height = host.clientHeight || 720;
@@ -496,17 +569,56 @@ export async function mountScene3d(
   const cameraDir = isoDirection();
   const tmpVec = new THREE.Vector3();
   const tmpForward = new THREE.Vector3();
+  /** Экранная вертикаль камеры в мире — для подъёма цели над центром кадра. */
+  const cameraUp = new THREE.Vector3();
 
   const applyCamera = () => {
     camera.position.set(view.cx, 0, view.cz).addScaledVector(cameraDir, CAM_DIST);
     camera.lookAt(view.cx, 0, view.cz);
     camera.updateMatrixWorld(true);
+    if (view.liftShare > 0) {
+      // Сдвиг камеры вдоль её экранной вертикали: направление взгляда и
+      // масштаб не меняются, сцена на экране уезжает вниз, цель — вверх.
+      cameraUp.setFromMatrixColumn(camera.matrixWorld, 1);
+      camera.position.addScaledVector(cameraUp, -(view.liftShare * view.height));
+      camera.updateMatrixWorld(true);
+    }
     const aspect = Math.max(0.2, width / height);
     camera.left = (-view.height * aspect) / 2;
     camera.right = (view.height * aspect) / 2;
     camera.top = view.height / 2;
     camera.bottom = -view.height / 2;
     camera.updateProjectionMatrix();
+  };
+
+  /** Запустить перелёт к виду; повторный вызов перебивает прошлый. */
+  const startFlight = (
+    toCx: number,
+    toCz: number,
+    toHeight: number,
+    toLift: number,
+    duration = FLIGHT_MS,
+  ) => {
+    flight = {
+      started: performance.now(),
+      duration,
+      fromCx: view.cx,
+      fromCz: view.cz,
+      fromHeight: view.height,
+      fromLift: view.liftShare,
+      toCx,
+      toCz,
+      toHeight,
+      toLift,
+    };
+    settled = false;
+  };
+
+  /** Прервать перелёт (жест пользователя важнее анимации). */
+  const stopFlight = () => {
+    if (!flight) return;
+    flight = null;
+    settled = true;
   };
 
   /* --------------------------------------------------------------- стриминг */
@@ -1358,11 +1470,187 @@ export async function mountScene3d(
     labelsVisible = visible;
   };
 
+  /* --------------------------------------------------------- выбранный дом */
+
+  /**
+   * Подсветка выбора живёт отдельными объектами и НЕ входит в геометрию
+   * тайлов: тайл может выгрузиться, а карточка ещё открыта — контур обязан
+   * остаться. Данные — кольца того же дома из тайла (`parseTile`), форма не
+   * выдумывается; копируются только эти кольца, не геометрия тайла.
+   */
+  let selectedId: number | null = null;
+  let selectionRoot: THREE.Group | null = null;
+  let selectionAnchor: THREE.Vector3 | null = null;
+  let selectionText: string | null = null;
+
+  type SelectionLabel = {
+    root: HTMLElement;
+    dot: HTMLElement;
+    line: HTMLElement;
+    plate: HTMLElement;
+    plateW: number;
+    plateH: number;
+  };
+  let selectionLabel: SelectionLabel | null = null;
+  const selectionVec = new THREE.Vector3();
+
+  /** Дом по id среди загруженных тайлов (сырые кольца, не Scene3dPick). */
+  const findBuilding = (id: number): Building | null => {
+    for (const entry of tiles.values()) {
+      if (!entry.buildings) continue;
+      for (const building of entry.buildings) {
+        if (building.id === id) return building;
+      }
+    }
+    return null;
+  };
+
+  /** Снять подсветку и выноску полностью: после закрытия карточки кадр чист. */
+  const clearSelection = () => {
+    if (selectionRoot) {
+      scene.remove(selectionRoot);
+      selectionRoot.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        mesh.geometry?.dispose();
+      });
+      selectionRoot = null;
+    }
+    selectionLabel?.root.remove();
+    selectionLabel = null;
+    selectionAnchor = null;
+    selectionText = null;
+  };
+
+  /** Выноска выбранного дома — те же классы, что у выносок r01/r16, + id. */
+  const createSelectionLabel = () => {
+    if (!labelLayer || selectionText === null) return;
+    const root = document.createElement("div");
+    root.className = "city-label";
+    root.dataset.v3dSelMarker = "1";
+    const dot = document.createElement("i");
+    dot.className = "city-label__dot";
+    const line = document.createElement("i");
+    line.className = "city-label__line";
+    const plate = document.createElement("span");
+    plate.className = "city-label__plate";
+    plate.dataset.v3dSelLabel = "1";
+    plate.textContent = selectionText;
+    root.append(dot, line, plate);
+    labelLayer.appendChild(root);
+    selectionLabel = { root, dot, line, plate, plateW: 0, plateH: 0 };
+  };
+
+  /** Положение выноски — каждый кадр по проекции конька дома. */
+  const updateSelectionLabel = () => {
+    const label = selectionLabel;
+    if (!label || !selectionAnchor) return;
+    selectionVec.copy(selectionAnchor).project(camera);
+    const sx = (selectionVec.x * 0.5 + 0.5) * width;
+    const sy = (-selectionVec.y * 0.5 + 0.5) * height;
+    if (sx < 0 || sx > width || sy < 0 || sy > height) {
+      label.root.style.display = "none";
+      return;
+    }
+    label.root.style.display = "";
+    if (!label.plateW) {
+      label.plateW = label.plate.offsetWidth;
+      label.plateH = label.plate.offsetHeight;
+    }
+    const w = label.plateW;
+    const h = label.plateH;
+    // Плашка над домом; у края кадра — прижимаем внутрь.
+    const px = Math.min(Math.max(sx - w / 2, 6), Math.max(6, width - w - 6));
+    const py = Math.min(Math.max(sy - h - 42, 6), Math.max(6, height - h - 6));
+    label.plate.style.left = `${px}px`;
+    label.plate.style.top = `${py}px`;
+    label.dot.style.left = `${sx}px`;
+    label.dot.style.top = `${sy}px`;
+    const tx = Math.min(Math.max(sx, px), px + w);
+    const ty = Math.min(Math.max(sy, py), py + h);
+    const len = Math.hypot(tx - sx, ty - sy);
+    const angle = Math.atan2(ty - sy, tx - sx);
+    label.line.style.left = `${sx}px`;
+    label.line.style.top = `${sy}px`;
+    label.line.style.width = `${Math.max(0, len).toFixed(1)}px`;
+    label.line.style.transform = `rotate(${angle.toFixed(4)}rad)`;
+  };
+
+  /**
+   * Собрать подсветку выбранного дома из тайла. Если дом ещё не приехал,
+   * объекты не создаются: цикл повторит попытку, когда тайл соберётся.
+   */
+  const renderSelection = () => {
+    clearSelection();
+    if (selectedId === null) return;
+    const building = findBuilding(selectedId);
+    if (!building) return;
+    const { line, roof } = buildSelectionGeometry(building);
+    const group = new THREE.Group();
+    group.name = `selection-${selectedId}`;
+    if (roof && selectionMode !== "outline") {
+      const fill = new THREE.Mesh(roof, selectionFillMaterial);
+      fill.frustumCulled = false;
+      fill.renderOrder = 1001;
+      group.add(fill);
+    } else {
+      roof?.dispose();
+    }
+    if (line.length >= 6) {
+      const geometry = new LineSegmentsGeometry();
+      geometry.setPositions(line);
+      const outline = new LineSegments2(geometry, selectionLineMaterial);
+      outline.frustumCulled = false;
+      outline.renderOrder = 1002;
+      group.add(outline);
+    }
+    scene.add(group);
+    selectionRoot = group;
+    // Якорь выноски — конёк дома (центр пятна на высоте дома).
+    selectionAnchor = new THREE.Vector3(
+      building.center[0],
+      building.height + 1,
+      building.center[1],
+    );
+    selectionText = building.address ?? `дом ${building.id}`;
+    if (selectionMode === "marker") createSelectionLabel();
+  };
+
+  /**
+   * Выбор дома: null — погасить подсветку и вернуть дефолтный вид (снимаем
+   * подъём над карточкой; координаты дома остаются — камера не телепортится).
+   */
+  const setSelection = (id: number | null) => {
+    if (id === selectedId) return;
+    selectedId = id;
+    renderSelection();
+    if (id === null && view.liftShare > 0) {
+      startFlight(view.cx, view.cz, view.height, 0);
+      dirty = true;
+      forceStats = true;
+    }
+  };
+
+
   /* ------------------------------------------------------------------- цикл */
 
   const loop = (time: number) => {
     raf = requestAnimationFrame(loop);
     const frameStart = performance.now();
+    // Перелёт: каждый кадр двигаем вид по ease-in-out и рендерим сцену —
+    // иначе получился бы телепорт (владелец: «нашёл и потерял»).
+    if (flight) {
+      const t = Math.min(1, Math.max(0, (frameStart - flight.started) / flight.duration));
+      const k = easeInOut(t);
+      view.cx = flight.fromCx + (flight.toCx - flight.fromCx) * k;
+      view.cz = flight.fromCz + (flight.toCz - flight.fromCz) * k;
+      view.height = flight.fromHeight + (flight.toHeight - flight.fromHeight) * k;
+      view.liftShare = flight.fromLift + (flight.toLift - flight.fromLift) * k;
+      dirty = true;
+      if (t >= 1) {
+        flight = null;
+        settled = true;
+      }
+    }
     if (measureProgram) {
       view.cx += measureProgram.panX;
       view.cz += measureProgram.panZ;
@@ -1378,7 +1666,10 @@ export async function mountScene3d(
     if (shadowDirty) updateLight();
     drainQueue();
     pump(PUMP_BUDGET);
+    // Дом мог приехать позже выбора (deep link/поиск ждут его явно, тап — нет).
+    if (selectedId !== null && !selectionRoot) renderSelection();
     updateLabels();
+    updateSelectionLabel();
     renderer.render(scene, camera);
     const renderMs = performance.now() - frameStart;
     lastRenderMs = renderMs;
@@ -1535,10 +1826,11 @@ export async function mountScene3d(
   };
 
   /**
-   * Переезд к дому по id. Камера встаёт на координаты из индекса сразу
-   * (высота продуктовая), а дом ждём в потоке: `waitForStream` ждал бы ВСЕ
-   * тайлы кадра, а нужен один — с домом. Поллинг в rAF до 8 с: цикл сцены
-   * каждый кадр добирает очередь, так что дом появится сам.
+   * Переезд к дому по id. Камера летит к координатам из индекса плавно
+   * (~620 мс, ease-in-out) и поднимает цель над карточкой; дом ждём в потоке
+   * тайлов: `waitForStream` ждал бы ВСЕ тайлы кадра, а нужен один — с домом.
+   * Промис резолвится только когда дом найден И камера стабилизировалась:
+   * карточка не открывается на летящем кадре, тест не спит.
    */
   const focusBuilding = (
     id: number,
@@ -1546,9 +1838,12 @@ export async function mountScene3d(
   ): Promise<Scene3dPick | null> =>
     new Promise((resolve) => {
       const [x, z] = metersAt(coords[0], coords[1]);
-      view.cx = x;
-      view.cz = z;
-      view.height = Math.min(6000, Math.max(70, FOCUS_HEIGHT_M));
+      startFlight(
+        x,
+        z,
+        Math.min(6000, Math.max(70, FOCUS_HEIGHT_M)),
+        FOCUS_LIFT_SHARE,
+      );
       dirty = true;
       forceStats = true;
       // HUD/замер должны считать кадры ЭТОГО вида, а не загрузку прошлого.
@@ -1556,11 +1851,16 @@ export async function mountScene3d(
       const started = performance.now();
       const check = () => {
         const hit = buildingById(id);
-        if (hit) {
+        if (hit && settled) {
           resolve(hit);
           return;
         }
         if (performance.now() - started > FOCUS_TIMEOUT_MS) {
+          // Дом не приехал — карточки не будет: снимаем подъём кадра, иначе
+          // сцена осталась бы сдвинутой вверх без выбранного дома.
+          if (flight || view.liftShare > 0) {
+            startFlight(view.cx, view.cz, view.height, 0);
+          }
           resolve(null);
           return;
         }
@@ -1570,6 +1870,7 @@ export async function mountScene3d(
     });
 
   const panByScreen = (dx: number, dy: number) => {
+    stopFlight();
     const w = worldPerPx();
     // мир на 1 px вправо и на 1 px вверх (по земле, iso 35.264/45)
     view.cx -= 0.70710678 * dx * w;
@@ -1580,6 +1881,7 @@ export async function mountScene3d(
   };
 
   const zoomAt = (factor: number, px: number, py: number) => {
+    stopFlight();
     const before = groundAt(px, py);
     view.height = Math.min(6000, Math.max(70, view.height * factor));
     applyCamera();
@@ -1734,6 +2036,7 @@ export async function mountScene3d(
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);
     outlineMaterial.resolution.set(width, height);
+    selectionLineMaterial.resolution.set(width, height);
     plate.setResolution(width, height);
     applyCamera();
     plate.update(DISTRICT, plateThicknessFor(view.height));
@@ -1777,19 +2080,20 @@ export async function mountScene3d(
     measure,
     waitForStream,
     setView: (center, heightM) => {
-      if (center) {
-        view.cx = center[0];
-        view.cz = center[1];
-      }
-      if (heightM !== undefined && heightM !== null) {
-        view.height = Math.min(6000, Math.max(70, heightM));
-      }
+      // Как и переезд к дому — плавно: телепорт камеры владелец не принимает.
+      const toCx = center ? center[0] : view.cx;
+      const toCz = center ? center[1] : view.cz;
+      const toHeight =
+        heightM !== undefined && heightM !== null
+          ? Math.min(6000, Math.max(70, heightM))
+          : view.height;
+      startFlight(toCx, toCz, toHeight, 0);
       dirty = true;
       forceStats = true;
       // HUD должен показывать кадры ЭТОГО вида, а не загрузку предыдущего.
       frameDts.length = 0;
     },
-    currentView: () => ({ cx: view.cx, cz: view.cz, height: view.height }),
+    currentView: () => ({ cx: view.cx, cz: view.cz, height: view.height, settled }),
     /**
      * Свет таймлайна. `null` — «Сейчас»: ровно утверждённый кадр Фазы 2,
      * без единого вычисленного множителя (см. applyTimeOfDay).
@@ -1799,12 +2103,14 @@ export async function mountScene3d(
       forceStats = true;
     },
     panBy: (dx, dz) => {
+      stopFlight();
       view.cx += dx;
       view.cz += dz;
       dirty = true;
       forceStats = true;
     },
     zoomBy: (factor) => {
+      stopFlight();
       view.height = Math.min(6000, Math.max(70, view.height * factor));
       dirty = true;
       forceStats = true;
@@ -1821,6 +2127,8 @@ export async function mountScene3d(
     pick,
     building: buildingById,
     focusBuilding,
+    selectBuilding: setSelection,
+    selection: () => ({ id: selectedId, mode: selectionMode }),
     tileTimings: () => ({
       built,
       evicted,
@@ -1845,6 +2153,9 @@ export async function mountScene3d(
       canvas.removeEventListener("pointercancel", onPointerUp);
       canvas.removeEventListener("wheel", onWheel);
       for (const entry of [...tiles.values()]) removeTile(entry);
+      clearSelection();
+      selectionFillMaterial.dispose();
+      selectionLineMaterial.dispose();
       labelLayer?.remove();
       hud?.destroy();
       ground.geometry.dispose();

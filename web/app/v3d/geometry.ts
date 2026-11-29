@@ -341,6 +341,76 @@ function append(target: Float32Array, source: number[], offset: number) {
   target.set(source, offset);
 }
 
+export type SelectionGeometry = {
+  /**
+   * Сегменты контура выбранного дома, метры сцены: пятно (y=0), верх (y=height)
+   * и вертикали по углам. Массив готов для `LineSegmentsGeometry.setPositions`.
+   */
+  line: number[];
+  /** Треугольники крыши (пятно с дворами) на высоте дома; null — не собрались. */
+  roof: THREE.BufferGeometry | null;
+};
+
+/**
+ * Геометрия ОДНОГО дома для подсветки выбора: контур пятна/верха/вертикалей и
+ * крыша. Строится из уже разобранных колец тайла — своей формы не выдумываем.
+ *
+ * Отличие от `TileGeometryBuilder`: здесь не нужны стены/окна/цвета и не
+ * действует правило «ребро в буфере тайла пропускаем» — подсветка рисуется
+ * поверх сцены одним цветом, и разрыв контура по шву тайла читался бы как
+ * «дом разрезан». Поэтому рисуем все рёбра кольца, включая пограничные.
+ */
+export function buildSelectionGeometry(building: Building): SelectionGeometry {
+  const line: number[] = [];
+  const roofPositions: number[] = [];
+  const height = building.height;
+
+  for (const poly of building.polys) {
+    for (const ring of [poly.outer, ...poly.holes]) {
+      const pts = ring.pts;
+      if (pts.length < 2) continue;
+      for (let i = 0; i < pts.length; i++) {
+        const [x0, z0] = pts[i];
+        const [x1, z1] = pts[(i + 1) % pts.length];
+        // Пятно по земле и то же кольцо по крыше.
+        line.push(x0, 0, z0, x1, 0, z1);
+        line.push(x0, height, z0, x1, height, z1);
+      }
+      // Вертикальные рёбра по углам — по ним видно, какой именно дом.
+      for (const [x, z] of pts) line.push(x, 0, z, x, height, z);
+    }
+
+    const contour = poly.outer.pts.map(([x, z]) => new THREE.Vector2(x, z));
+    if (contour.length < 3) continue;
+    const holes = poly.holes.map((hole) =>
+      hole.pts.map(([x, z]) => new THREE.Vector2(x, z)),
+    );
+    let faces: number[][] = [];
+    try {
+      faces = THREE.ShapeUtils.triangulateShape(contour, holes);
+    } catch {
+      faces = [];
+    }
+    const vertices = [...contour, ...holes.flat()];
+    for (const face of faces) {
+      if (face.length < 3) continue;
+      for (const index of face) {
+        const vertex = vertices[index];
+        if (!vertex) continue;
+        roofPositions.push(vertex.x, height, vertex.y);
+      }
+    }
+  }
+
+  let roof: THREE.BufferGeometry | null = null;
+  if (roofPositions.length >= 9) {
+    roof = new THREE.BufferGeometry();
+    roof.setAttribute("position", new THREE.BufferAttribute(new Float32Array(roofPositions), 3));
+    roof.computeBoundingSphere();
+  }
+  return { line, roof };
+}
+
 function ringCentroid(pts: [number, number][]): [number, number] {
   let x = 0;
   let z = 0;

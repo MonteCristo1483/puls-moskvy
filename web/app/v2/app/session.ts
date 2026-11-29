@@ -28,7 +28,11 @@ import type { BuildingRoutes, FlatRoutes, IsoGeometry } from "../../map/tiles";
 import { readCamera } from "./camera-v2";
 import { V2_MAP_LIGHT, readFacadeTone, v2Palette } from "./palette-v2";
 import type { V2Tone } from "./palette-v2";
-import type { Scene3dHandle, Scene3dPick } from "../../v3d/scene3d";
+import type {
+  Scene3dHandle,
+  Scene3dPick,
+  Scene3dSelectionMode,
+} from "../../v3d/scene3d";
 import {
   ensureIndex3d,
   hasIndex3dEntry,
@@ -196,6 +200,17 @@ export function readSceneParam(search: string): V2SceneMode {
 /** `?debug=1` — HUD сцены с fps/кадром (только для 3D-сцены). */
 export function readDebugParam(search: string): boolean {
   return new URLSearchParams(search).get("debug") === "1";
+}
+
+/**
+ * `?sel=outline|fill|marker` — вариант подсветки выбранного дома в 3D.
+ * Дефолт — `outline` (кислотный контур по пятну/крыше и вертикалям): он
+ * читается и на светлом кадре, и на ночном, не заливая крышу. `fill` —
+ * полупрозрачная кислота по крыше, `marker` — контур + выноска с адресом.
+ */
+export function readSelectionMode(search: string): Scene3dSelectionMode {
+  const raw = new URLSearchParams(search).get("sel");
+  return raw === "fill" || raw === "marker" ? raw : "outline";
 }
 
 // ── P3.6 · тон «стена/крыша» и фасадные окна ────────────────────────────────
@@ -411,6 +426,11 @@ export function useV2Session(): V2Session {
     if (readSceneParam(search) === "3d") {
       let cancelled = false;
       let destroy: (() => void) | null = null;
+      /**
+       * Подсветка выбранного дома в сцене (null — сцены ещё нет). Ставится
+       * сразу после монтирования; до этого выбор невозможен.
+       */
+      let selectSceneBuilding: ((id: number | null) => void) | null = null;
 
       // Поиск в 3D: движка нет, поэтому индекс грузим сами — лениво, по
       // первому фокусу поля. Ссылку ставим до монтирования сцены, чтобы поле
@@ -441,6 +461,9 @@ export function useV2Session(): V2Session {
           // Разбивки индекса в сцене нет: в карточке её не рисуем.
           breakdown: null,
         });
+        // Подсветка живёт, пока открыта карточка: поиск, deep link и тап
+        // показывают один и тот же выбранный дом.
+        selectSceneBuilding?.(hit.id);
         writeBuildingParam(hit.id);
         if (!isIndex3dLoaded()) {
           // Тап мог прийти до загрузки индекса: уточняем признак, когда он
@@ -465,6 +488,8 @@ export function useV2Session(): V2Session {
           const handle = await mountScene3d(containerRef.current, {
             debug: readDebugParam(search),
             labels: true,
+            // ?sel= — вариант подсветки выбора (по умолчанию кислотный контур).
+            selectionMode: readSelectionMode(search),
             // Кадр продукта — не плоский план: высота 760 м даёт объём и окна
             // (тот же ракурс, что в p2b-phone: Матросская Тишина и квартал).
             view: { height: 760, cx: 325, cz: 240 },
@@ -483,6 +508,7 @@ export function useV2Session(): V2Session {
             return;
           }
           destroy = handle.destroy;
+          selectSceneBuilding = handle.selectBuilding;
           // Свет выбранного часа: `?t=` мог быть в ссылке ещё до монтирования
           // сцены — забираем последние минуты из ref, дальше их двигает эффект.
           sceneTimeOfDayRef.current = handle.setTimeOfDay;
@@ -531,6 +557,9 @@ export function useV2Session(): V2Session {
             void focusById(id, showNotice);
           };
           deselectRef.current = () => {
+            // Гасим подсветку и снимаем кадр с карточки: возвращается
+            // дефолтный вид (подсветки нет, камера остаётся на доме).
+            selectSceneBuilding?.(null);
             updateSelected(null);
             writeBuildingParam(null);
           };
@@ -556,6 +585,7 @@ export function useV2Session(): V2Session {
         cancelled = true;
         scenePickRef.current = null;
         sceneTimeOfDayRef.current = null;
+        selectSceneBuilding = null;
         selectRef.current = null;
         deselectRef.current = null;
         loadSearchIndexRef.current = null;
