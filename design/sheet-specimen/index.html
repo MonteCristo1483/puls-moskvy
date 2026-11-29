@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Пульс Москвы — инженерный лист 04.1 · образец</title>
+<link rel="stylesheet" href="specimen.css">
+</head>
+<body>
+<main class="sheet" aria-label="Образец инженерного листа 04.1">
+
+  <!-- 1px рамка по полю -->
+  <div class="frame" aria-hidden="true"></div>
+
+  <!-- крестики-метки: 4 угла, середина верх/низ, центр листа -->
+  <div class="marks" aria-hidden="true">
+    <i class="cross cross--tl"></i>
+    <i class="cross cross--tr"></i>
+    <i class="cross cross--bl"></i>
+    <i class="cross cross--br"></i>
+    <i class="cross cross--tc"></i>
+    <i class="cross cross--bc"></i>
+    <i class="cross cross--cc"></i>
+    <i class="reg reg--tl"></i>
+    <i class="reg reg--tr"></i>
+    <i class="reg reg--bl"></i>
+    <i class="reg reg--br"></i>
+  </div>
+
+  <!-- линейки: верхняя и левая кромка, шаг 8 / 40 / 80 px -->
+  <div class="ruler ruler--x" data-ruler="x" aria-hidden="true">
+    <span class="ruler__cap">PX</span>
+  </div>
+  <div class="ruler ruler--y" data-ruler="y" aria-hidden="true">
+    <span class="ruler__cap">PX</span>
+  </div>
+
+  <!-- размерная линия по левому полю -->
+  <div class="dim" aria-hidden="true"><span class="dim__lab" data-dim>H 720</span></div>
+
+  <!-- рабочее поле листа -->
+  <div class="canvas">
+
+    <!-- объект 1: схема 3D-кадра -->
+    <figure class="board">
+      <div class="board__plane"><div class="board__grid" data-blocks aria-hidden="true"></div></div>
+      <span class="board__pin board__pin--a"></span>
+      <span class="board__pin board__pin--b"></span>
+      <span class="board__pin board__pin--c is-danger"></span>
+      <figcaption class="board__cap">Схема 3D-кадра · изо 27°</figcaption>
+    </figure>
+
+    <!-- объект 2: столбики -->
+    <figure class="chart">
+      <figcaption class="chart__cap">Плотность, тыс./км²</figcaption>
+      <div class="chart__bars" aria-hidden="true">
+        <i style="--h:34%"></i><i style="--h:58%"></i><i style="--h:41%"></i>
+        <i style="--h:82%" class="is-acid"></i><i style="--h:47%"></i>
+        <i style="--h:66%" class="is-danger"></i><i style="--h:29%"></i>
+        <i style="--h:53%"></i><i style="--h:38%" class="is-acid"></i>
+      </div>
+    </figure>
+
+    <!-- объект 3: доли -->
+    <figure class="donut">
+      <div class="donut__ring" role="img" aria-label="Доли: 56 % застройка, 20 % дворы, 24 % вода"></div>
+      <figcaption class="donut__capt">Доли, %</figcaption>
+    </figure>
+
+    <!-- объект 4: этажность (только широкий лист) -->
+    <figure class="chart chart2">
+      <figcaption class="chart__cap">Этажность, эт.</figcaption>
+      <div class="chart__bars" aria-hidden="true">
+        <i style="--h:22%"></i><i style="--h:36%"></i><i style="--h:28%"></i>
+        <i style="--h:64%"></i><i style="--h:45%"></i>
+        <i style="--h:90%" class="is-acid"></i><i style="--h:52%"></i>
+        <i style="--h:31%"></i>
+      </div>
+    </figure>
+
+    <!-- крупные числа -->
+    <figure class="figures">
+      <div class="figures__pair">
+        <span class="figures__k">Узел</span>
+        <span class="figures__n figures__n--lg">04.1</span>
+      </div>
+      <div class="figures__pair">
+        <span class="figures__k">Плотность</span>
+        <span class="figures__n figures__n--md">84.23</span>
+      </div>
+      <div class="figures__pair">
+        <span class="figures__k">Площадь, га</span>
+        <span class="figures__n figures__n--sm">902.5</span>
+      </div>
+    </figure>
+
+    <!-- выноски: плашка + линия-указатель -->
+    <div class="callout c1">
+      <p class="plate"><span class="plate__t">Сцена / изо 27°</span></p>
+      <p class="sub">8 кварталов · LOD 1</p>
+      <span class="lead" aria-hidden="true"></span>
+    </div>
+
+    <div class="callout c2 callout--left">
+      <p class="plate"><span class="plate__t">Плотность / 84.23</span></p>
+      <span class="lead" aria-hidden="true"></span>
+    </div>
+
+    <div class="callout c3 callout--right">
+      <p class="plate"><span class="plate__t">Доли / 04.1</span></p>
+      <span class="lead" aria-hidden="true"></span>
+    </div>
+
+    <!-- линейный масштаб -->
+    <figure class="scalebar">
+      <figcaption class="scalebar__cap">М 1:2000</figcaption>
+      <div class="scalebar__bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="scalebar__labs" aria-hidden="true"><span>0</span><span>50</span><span>100</span><span>150</span></div>
+    </figure>
+
+    <!-- штамп -->
+    <footer class="stamp">
+      <div class="stamp__head">
+        <h1 class="stamp__title">Пульс Москвы</h1>
+        <p class="stamp__sub">Инженерный лист · образец</p>
+      </div>
+      <dl class="stamp__rows">
+        <div class="stamp__row"><dt>Лист</dt><dd>04.1 / 16</dd></div>
+        <div class="stamp__row"><dt>Дата</dt><dd>29.11.2026</dd></div>
+        <div class="stamp__row"><dt>Масштаб</dt><dd>1:2000</dd></div>
+      </dl>
+      <p class="stamp__foot">Martian Mono · 12/16</p>
+    </footer>
+
+    <!-- примечания -->
+    <p class="notes">
+      Образец для 3D-сцены,<br>
+      не продуктовая страница.<br>
+      Сетка 8 px · штрих 8/40/80.
+    </p>
+
+    <!-- вертикальная подпись по правой кромке -->
+    <p class="edge">Москва · лист 04.1 · 1:2000</p>
+  </div>
+</main>
+
+<script>
+(() => {
+  // плита: детерминированная сетка кварталов (без случайности — кадры воспроизводимы)
+  const grid = document.querySelector("[data-blocks]");
+  if (grid) {
+    for (let i = 0; i < 42; i += 1) {
+      const cell = document.createElement("i");
+      if (i % 9 === 2) cell.className = "is-acid";
+      else if (i % 13 === 5) cell.className = "is-danger";
+      else if (i % 11 === 7) cell.className = "is-void";
+      grid.append(cell);
+    }
+  }
+
+  const build = () => {
+    document.querySelectorAll("[data-ruler]").forEach((ruler) => {
+      ruler.querySelectorAll(".ruler__lab").forEach((node) => node.remove());
+      const vertical = ruler.dataset.ruler === "y";
+      const size = vertical ? ruler.clientHeight : ruler.clientWidth;
+      for (let pos = 0; pos <= size - 72; pos += 80) {
+        const lab = document.createElement("span");
+        lab.className = "ruler__lab";
+        lab.textContent = String(pos);
+        if (vertical) lab.style.top = pos + 2 + "px";
+        else lab.style.left = pos + 2 + "px";
+        ruler.append(lab);
+      }
+    });
+    const canvas = document.querySelector(".canvas");
+    const dim = document.querySelector("[data-dim]");
+    if (canvas && dim) dim.textContent = "H " + Math.round(canvas.clientHeight);
+  };
+  build();
+  addEventListener("resize", build);
+  if (document.fonts) document.fonts.ready.then(build);
+})();
+</script>
+</body>
+</html>

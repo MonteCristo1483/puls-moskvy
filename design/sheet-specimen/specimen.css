@@ -1,0 +1,731 @@
+/* ==========================================================================
+   Пульс Москвы · инженерный лист 04.1 — образец для 3D-сцены
+   Только наши токены. Без filter / backdrop-filter / внешних запросов.
+   Сетка: шаг штриха 8 · крупный штрих 40 · подпись 80 px.
+   ========================================================================== */
+
+@font-face {
+  font-family: "Martian Mono";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("fonts/MartianMono-400-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Martian Mono";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("fonts/MartianMono-400-cyrillic.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+:root {
+  /* токены */
+  --paper: #f5f5f2;
+  --ink: #0b0b0c;
+  --line: #2e2e30;
+  --acid: #bfe21a;
+  --danger: #e21e28;
+
+  /* метрика листа — мобильный кадр 390×844 */
+  --field: 20px;          /* поле до рамки */
+  --ruler: 28px;          /* полоса линейки */
+  --tick: 8px;            /* шаг мелкого штриха */
+  --major: 40px;          /* шаг крупного штриха */
+  --plate-h: 26px;        /* высота плашки выноски */
+  --plane: 200px;         /* сторона изометрической плиты */
+  --board-w: 300px;
+  --board-h: 160px;
+  --board-top: 104px;
+  --stamp-w: 100%;
+  --stamp-h: 140px;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Martian Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sheet {
+  position: relative;
+  min-height: 100%;
+  overflow: hidden;
+}
+
+/* ---------- рамка, крестики, регистрационные пары ---------- */
+
+.frame {
+  position: absolute;
+  inset: var(--field);
+  border: 1px solid var(--line);
+}
+
+.marks {
+  position: absolute;
+  inset: var(--field);
+  z-index: 6;
+  pointer-events: none;
+}
+
+.cross {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+}
+.cross::before,
+.cross::after {
+  content: "";
+  position: absolute;
+  background: var(--line);
+}
+.cross::before { left: 0; right: 0; top: 6px; height: 1px; }
+.cross::after { top: 0; bottom: 0; left: 6px; width: 1px; }
+
+.cross--tl { left: 0; top: 0; transform: translate(-50%, -50%); }
+.cross--tr { right: 0; top: 0; transform: translate(50%, -50%); }
+.cross--bl { left: 0; bottom: 0; transform: translate(-50%, 50%); }
+.cross--br { right: 0; bottom: 0; transform: translate(50%, 50%); }
+.cross--tc { left: 50%; top: 0; transform: translate(-50%, -50%); }
+.cross--bc { left: 50%; bottom: 0; transform: translate(-50%, 50%); }
+.cross--cc { left: 50%; top: 50%; transform: translate(-50%, -50%); }
+
+.reg { position: absolute; }
+.reg::before,
+.reg::after {
+  content: "";
+  position: absolute;
+  background: var(--line);
+}
+.reg--tl { left: -14px; top: -14px; width: 12px; height: 7px; }
+.reg--tl::before { left: 0; top: 0; width: 12px; height: 1px; }
+.reg--tl::after { left: 0; top: 6px; width: 12px; height: 1px; }
+
+.reg--tr { right: -14px; top: -14px; width: 7px; height: 12px; }
+.reg--tr::before { top: 0; left: 0; width: 1px; height: 12px; }
+.reg--tr::after { top: 0; left: 6px; width: 1px; height: 12px; }
+
+.reg--bl { left: -14px; bottom: -14px; width: 12px; height: 7px; }
+.reg--bl::before { left: 0; top: 0; width: 12px; height: 1px; }
+.reg--bl::after { left: 0; top: 6px; width: 12px; height: 1px; }
+
+.reg--br { right: -14px; bottom: -14px; width: 7px; height: 12px; }
+.reg--br::before { top: 0; left: 0; width: 1px; height: 12px; }
+.reg--br::after { top: 0; left: 6px; width: 1px; height: 12px; }
+
+/* ---------- линейки ---------- */
+
+.ruler {
+  position: absolute;
+  z-index: 3;
+  background-color: var(--paper);
+  background-repeat: no-repeat, no-repeat;
+}
+
+.ruler--x {
+  left: var(--field);
+  right: var(--field);
+  top: var(--field);
+  height: var(--ruler);
+  border-bottom: 1px solid var(--line);
+  background-image:
+    repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px var(--tick)),
+    repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px var(--major));
+  background-size: 100% 6px, 100% 12px;
+  background-position: 0 0, 0 0;
+}
+
+.ruler--y {
+  left: var(--field);
+  top: var(--field);
+  width: var(--ruler);
+  height: calc(100% - var(--field) * 2);
+  border-right: 1px solid var(--line);
+  background-image:
+    repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--tick)),
+    repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--major));
+  background-size: 6px 100%, 12px 100%;
+  background-position: 0 0, 0 0;
+}
+
+.ruler__lab {
+  position: absolute;
+  font-size: 12px;
+  line-height: 12px;
+  letter-spacing: 0.04em;
+  color: var(--line);
+  white-space: nowrap;
+}
+.ruler--x .ruler__lab { top: calc(var(--ruler) - 14px); }
+.ruler--y .ruler__lab {
+  left: 14px;
+  writing-mode: vertical-rl;
+}
+
+.ruler__cap {
+  position: absolute;
+  font-size: 12px;
+  line-height: 12px;
+  letter-spacing: 0.1em;
+  color: var(--line);
+}
+.ruler--x .ruler__cap { right: 6px; top: calc(var(--ruler) - 14px); }
+.ruler--y .ruler__cap {
+  left: 14px;
+  bottom: 6px;
+  writing-mode: vertical-rl;
+}
+
+/* ---------- рабочее поле ---------- */
+
+.canvas {
+  position: absolute;
+  left: calc(var(--field) + var(--ruler));
+  top: calc(var(--field) + var(--ruler));
+  right: var(--field);
+  bottom: var(--field);
+  z-index: 1;
+}
+
+/* объект 1: схема 3D-кадра */
+.board {
+  position: absolute;
+  left: 50%;
+  top: var(--board-top);
+  width: var(--board-w);
+  height: var(--board-h);
+  margin: 0 0 0 calc(var(--board-w) / -2);
+  z-index: 2;
+}
+
+.board::before,
+.board__plane {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--plane);
+  height: var(--plane);
+  margin: calc(var(--plane) / -2) 0 0 calc(var(--plane) / -2);
+  transform: rotate(45deg) scaleY(0.52);
+}
+
+.board::before {
+  content: "";
+  top: calc(50% + 8px);
+  background: var(--ink);
+  z-index: 0;
+}
+
+.board__plane {
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  z-index: 1;
+}
+
+/* штриховые линейки по двум кромкам плиты — как у r16 */
+.board__plane::before,
+.board__plane::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 100%;
+  background-repeat: no-repeat, no-repeat;
+  background-image:
+    repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 8px);
+  background-size: 10px 100%, 6px 100%;
+}
+.board__plane::before {
+  left: -10px;
+  background-position: right top, right top;
+}
+.board__plane::after {
+  right: -10px;
+  background-position: left top, left top;
+}
+
+/* сетка кварталов на плите: в плоскости платы, после изометрии — блоки */
+.board__grid {
+  position: absolute;
+  inset: 12px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.board__grid i {
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.board__grid .is-acid {
+  background: var(--acid);
+  border-color: var(--ink);
+}
+.board__grid .is-danger {
+  background: var(--danger);
+  border-color: var(--ink);
+}
+.board__grid .is-void {
+  border-color: transparent;
+  background: transparent;
+}
+
+.board__pin {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--acid);
+  transform: translate(-50%, -50%);
+  z-index: 2;
+}
+.board__pin--a { left: 32%; top: 42%; }
+.board__pin--b { left: 62%; top: 56%; }
+.board__pin--c { left: 46%; top: 72%; }
+.board__pin.is-danger { background: var(--danger); }
+
+/* булавка-капля, как лаймовый маркер у r16 */
+.board__pin--a {
+  width: 13px;
+  height: 13px;
+  border-radius: 50% 50% 50% 0;
+  transform: translate(-50%, -60%) rotate(-45deg);
+}
+.board__pin--a::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.board__cap {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: none;
+  font-size: 12px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--line);
+  white-space: nowrap;
+  z-index: 3;
+}
+
+/* объект 2: столбики */
+.chart {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 120px;
+  margin: 0;
+  z-index: 2;
+}
+.chart__cap {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--line);
+}
+.chart__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 56px;
+  border-bottom: 1px solid var(--line);
+}
+.chart__bars i {
+  flex: 1 1 0;
+  height: var(--h);
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  border-bottom: 0;
+}
+.chart__bars .is-acid { background: var(--acid); }
+.chart__bars .is-danger { background: var(--danger); }
+
+.chart2 { display: none; }
+
+/* объект 3: доли */
+.donut {
+  position: absolute;
+  right: 10px;
+  top: 300px;
+  width: 78px;
+  margin: 0;
+  z-index: 2;
+}
+.donut__ring {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--ink) 0 55.5%,
+    var(--paper) 55.5% 56.5%,
+    var(--acid) 56.5% 75.5%,
+    var(--paper) 75.5% 76.5%,
+    var(--danger) 76.5% 99.5%,
+    var(--paper) 99.5% 100%
+  );
+}
+.donut__ring::after {
+  content: "";
+  position: absolute;
+  inset: 18%;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.donut__capt {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--line);
+}
+
+/* крупные числа */
+.figures {
+  position: absolute;
+  left: 0;
+  top: 320px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 2;
+}
+.figures__pair {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.figures__k {
+  font-size: 12px;
+  line-height: 14px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--line);
+}
+.figures__n {
+  display: block;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-weight: 400;
+}
+.figures__n--lg { font-size: 52px; }
+.figures__n--md { font-size: 24px; }
+.figures__n--sm { font-size: 16px; }
+
+/* ---------- выноски ---------- */
+
+.callout {
+  position: absolute;
+  width: max-content;
+  max-width: 100%;
+  z-index: 4;
+}
+
+.plate {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  min-height: var(--plate-h);
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  background: var(--ink);
+  color: var(--paper);
+  border: 1px solid var(--ink);
+}
+.plate__t {
+  font-size: 12px;
+  line-height: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sub {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--ink);
+  border-top: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.c1 .plate { background: var(--acid); color: var(--ink); }
+
+.lead {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: calc(var(--plate-h) - 1px);
+  width: var(--lead, 48px);
+  height: 1px;
+  background: var(--ink);
+  transform-origin: 0 0;
+  transform: rotate(var(--rot, 45deg));
+}
+.lead::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--paper);
+}
+
+.callout--left .lead { top: calc(var(--plate-h) / 2); }
+.callout--up .lead { top: 0; }
+
+/* мобильные адреса выносок */
+.c1 { right: 0; top: 24px; --lead: 96px; --rot: 58deg; }
+.c2 { display: none; }
+.c3 { left: 0; top: 270px; --lead: 134px; --rot: 12deg; }
+.c3 .lead { left: 100%; top: calc(var(--plate-h) / 2); }
+
+/* ---------- линейный масштаб ---------- */
+
+.scalebar {
+  position: absolute;
+  left: 0;
+  top: 500px;
+  margin: 0;
+  width: 168px;
+  z-index: 2;
+}
+.scalebar__cap {
+  margin: 0 0 4px;
+  font-size: 12px;
+  line-height: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--line);
+}
+.scalebar__bar {
+  display: flex;
+  width: 168px;
+  height: 9px;
+  border: 1px solid var(--ink);
+}
+.scalebar__bar i { flex: 1 1 0; }
+.scalebar__bar i:nth-child(odd) { background: var(--ink); }
+.scalebar__labs {
+  display: flex;
+  justify-content: space-between;
+  width: 168px;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 13px;
+  letter-spacing: 0.02em;
+  color: var(--line);
+}
+
+/* ---------- штамп ---------- */
+
+.stamp {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--stamp-w);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  z-index: 7;
+}
+.stamp__head {
+  padding: 8px 10px 7px;
+  border-bottom: 1px solid var(--line);
+}
+.stamp__title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 17px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.stamp__sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--line);
+}
+.stamp__rows { margin: 0; }
+.stamp__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.stamp__row dt,
+.stamp__row dd {
+  margin: 0;
+  font-size: 12px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+}
+.stamp__row dt { color: var(--line); text-transform: uppercase; }
+.stamp__row dd { color: var(--ink); }
+.stamp__foot {
+  margin: 0;
+  padding: 5px 10px 6px;
+  font-size: 12px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--line);
+}
+
+/* ---------- примечания, размер, кромка ---------- */
+
+.notes {
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--stamp-h) + 14px);
+  width: 300px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--line);
+}
+
+.edge { display: none; }
+.dim { display: none; }
+
+/* ==========================================================================
+   Десктопный лист 1280×720
+   ========================================================================== */
+
+@media (min-width: 760px) {
+  :root {
+    --field: 32px;
+    --ruler: 32px;
+    --plate-h: 28px;
+    --plane: 340px;
+    --board-w: 540px;
+    --board-h: 280px;
+    --board-top: 110px;
+    --stamp-w: 268px;
+  }
+
+  .chart { left: 48px; top: 24px; width: 180px; }
+  .chart__bars { height: 96px; }
+  .board__cap { display: block; }
+
+  .chart2 {
+    display: block;
+    left: auto;
+    right: 120px;
+    top: 40px;
+    width: 120px;
+  }
+  .chart2 .chart__bars { height: 64px; }
+
+  .donut { right: 112px; top: 236px; width: 120px; }
+  .donut__ring { width: 96px; height: 96px; }
+
+  .figures {
+    left: 52px;
+    top: 300px;
+    transform: rotate(-27deg);
+    transform-origin: left center;
+  }
+  .figures__n--lg { font-size: 88px; }
+  .figures__n--md { font-size: 44px; }
+  .figures__n--sm { font-size: 18px; }
+  .figures__k { letter-spacing: 0.16em; }
+
+  .c1 { left: auto; right: 260px; top: 60px; --lead: 96px; --rot: 118deg; }
+  .c2 { display: block; left: 236px; top: 56px; --lead: 80px; --rot: 158deg; }
+  .c3 { left: 952px; top: 152px; --lead: 100px; --rot: 80deg; }
+  .c3 .lead { left: 0; top: calc(var(--plate-h) - 1px); }
+
+  .scalebar { left: 430px; top: auto; bottom: 0; }
+
+  .notes { left: 0; bottom: 0; width: 300px; }
+
+  .edge {
+    display: block;
+    position: absolute;
+    right: 0;
+    bottom: 170px;
+    margin: 0;
+    font-size: 12px;
+    line-height: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--line);
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    white-space: nowrap;
+  }
+
+  .dim {
+    display: block;
+    position: absolute;
+    left: 14px;
+    top: 180px;
+    width: 1px;
+    height: 200px;
+    background: var(--line);
+  }
+  .dim::before,
+  .dim::after {
+    content: "";
+    position: absolute;
+    left: -4px;
+    width: 9px;
+    height: 1px;
+    background: var(--line);
+    transform: rotate(-45deg);
+  }
+  .dim::before { top: -4px; }
+  .dim::after { bottom: -4px; }
+  .dim__lab {
+    position: absolute;
+    left: -13px;
+    top: 50%;
+    transform: translateY(-50%) rotate(180deg);
+    writing-mode: vertical-rl;
+    font-size: 12px;
+    line-height: 12px;
+    letter-spacing: 0.08em;
+    color: var(--line);
+    white-space: nowrap;
+  }
+}
