@@ -1,4 +1,4 @@
 :HL["/puls-moskvy/_next/static/chunks/23f1v6-ocpvfc.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"r","h":96,"c":"$Q2"}]]
-0:{"b":"eFsWeBpEXjHJYAuEVcgiK","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"gkC_eGHTXl1yc6VefvnmR","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
