@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * /v2/probe3d/city/ — проба Фазы 1.
+ * /v2/probe3d/city/ — проба Фазы 2.
  *
- * Вопрос: масштабируется ли Three.js-сцена с квартала Фазы 0 (28–40 домов) на
- * город — 5 000+ домов из 8+ тайлов buildings.pmtiles, с батчингом по тайлу и
- * непрерывным LOD 2D-план → объём → окна по зуму.
+ * Вопрос: держится ли кадр r01 на телефоне — земля/вода/зелень из
+ * basemap.pmtiles, плита с hazard-торцами, тени домов на плиту, pinch-зум,
+ * окна по фактическому размеру в пикселях.
  *
  * Вся сцена в ./city.ts; здесь монтирование canvas, HUD ?debug=1 и статус.
  * Страница публикует window.__probe3dCity (ready/measure/setView/waitForStream).
@@ -85,6 +85,11 @@ export default function ProbeCityPage() {
           <div className="city__debug-line">
             {lodLabel(stats)} · H {stats.heightM} м · высота {stats.heightMix} · окна {stats.windowMix} · z
             {stats.tileZoom} · кадр {fmt(stats.spanM)} м
+          </div>
+          <div className="city__debug-line">
+            окна {stats.windowPx} px {stats.windowsOn ? "вкл" : "выкл (плоский тон)"} · тени{" "}
+            {stats.shadowsOn ? `вкл ${stats.shadowMap}` : "выкл"} · зелень {stats.greenPolys} · вода{" "}
+            {stats.waterPolys}
           </div>
         </div>
       ) : null}
