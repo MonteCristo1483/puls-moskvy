@@ -63,8 +63,10 @@ export default function PerfHudV2() {
         note.textContent = `кадров ${frames}`;
         return;
       }
-      line.textContent = `fps ${fmt(numbers.fps)} · худший ${Math.round(numbers.worst)} мс`;
-      note.textContent = `p95 ${fmt(numbers.p95)} мс · кадров ${numbers.frames}`;
+      // Две короткие строки: на 390 px полоса 40 px одна длинная строка
+      // «fps · худший · p95 · кадров» обрезалась справа (P3.6d).
+      line.textContent = `fps ${fmt(numbers.fps)} · p95 ${fmt(numbers.p95)} мс`;
+      note.textContent = `худший ${Math.round(numbers.worst)} мс · кадров ${numbers.frames}`;
     };
 
     /** Запись в DOM не чаще 4 Гц: re-render в кадре уронил бы fps. */

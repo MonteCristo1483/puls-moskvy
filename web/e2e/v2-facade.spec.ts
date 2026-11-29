@@ -20,9 +20,10 @@ import { V2_SKIN } from "../app/v2/app/skin-v2";
 //      расхождений, слоя `buildings-facade` в v1 нет;
 //   2. слой `buildings-facade`: minzoom 16, фильтр высоты ≥12 м (кап 150, как
 //      у ink), 3 текстуры 256², pattern без градиента;
-//   3. тон `soft`: стена #E2E0D7 и крыша #F1EEE5 на кадре z16,5 — каждый ±6,
-//      разница между ними ≥6 уровней;
-//   4. тон `hard`: стена #D8D6CC и крыша #F6F3EA — те же допуски;
+//   3. тон `soft` (только `?tone=soft`): стена #E2E0D7 и крыша #F1EEE5 на
+//      кадре z16,5 — каждый ±6, разница между ними ≥6 уровней;
+//   4. тон `hard` (по умолчанию, решение владельца): стена #D8D6CC и крыша
+//      #F6F3EA — те же допуски;
 //   5. окна: в кадре z16,5 тёмных пикселей и дисперсии на фасаде больше, чем
 //      при `?windows=off` (числа в отчёте);
 //   6. z15,9: слоя окон нет (`queryRenderedFeatures` = 0), z16,5 — ≤150 домов;
@@ -801,8 +802,8 @@ test.describe("крыша без окон", () => {
         `точек ${frame.roofPoints}), тёмных ${frame.roof.darkShare.toFixed(2)} %`,
     );
     expect(
-      delta(frame.roof.modal, rgbOf(TONES.soft.roof)),
-      `крыша ${hexOf(frame.roof.modal)} vs ${TONES.soft.roof}`,
+      delta(frame.roof.modal, rgbOf(TONES.hard.roof)),
+      `крыша ${hexOf(frame.roof.modal)} vs ${TONES.hard.roof}`,
     ).toBeLessThanOrEqual(6);
     expect(frame.roof.darkShare, "тёмных пикселей на крыше").toBeLessThanOrEqual(1);
   });
@@ -1066,17 +1067,17 @@ test.describe("кадры", () => {
 });
 
 // --- 11. Связка констант ---------------------------------------------------
-test("11. связка: тон по умолчанию soft, окна включены, тона из задания", () => {
-  expect(V2_DEFAULT_TONE, "тон по умолчанию").toBe("soft");
+test("11. связка: тон по умолчанию hard, окна включены, тона из задания", () => {
+  expect(V2_DEFAULT_TONE, "тон по умолчанию").toBe("hard");
   expect(V2_TONES.soft.wall.toUpperCase()).toBe("#E2E0D7");
   expect(V2_TONES.soft.roof.toUpperCase()).toBe("#F1EEE5");
   expect(V2_TONES.hard.wall.toUpperCase()).toBe("#D8D6CC");
   expect(V2_TONES.hard.roof.toUpperCase()).toBe("#F6F3EA");
-  expect(V2_PALETTE.mid.toUpperCase(), "палитра по умолчанию — soft").toBe(
-    "#E2E0D7",
+  expect(V2_PALETTE.mid.toUpperCase(), "палитра по умолчанию — hard").toBe(
+    "#D8D6CC",
   );
-  expect(V2_PALETTE.roofMid.toUpperCase(), "крыша по умолчанию — soft").toBe(
-    "#F1EEE5",
+  expect(V2_PALETTE.roofMid.toUpperCase(), "крыша по умолчанию — hard").toBe(
+    "#F6F3EA",
   );
   expect(V2_PALETTE.selectedMid.toUpperCase(), "выбранный дом — кислота").toBe(
     "#BFE21A",

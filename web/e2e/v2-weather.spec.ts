@@ -164,6 +164,66 @@ test.describe("HUD замера fps", () => {
     expect(p95).toBeGreaterThan(0);
     expect(done.fontSize, "кегль HUD ≥12,5").toBeGreaterThanOrEqual(12.5);
   });
+
+  test("3b. HUD без обрезки: две строки влезают в полосу 390 px", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto("v2/app/?perf=1");
+    await waitForMap(page);
+
+    // Гоняем зум 15↔17 — HUD печатает полные числа (тот самый кадр со скриншота).
+    await page.evaluate(async () => {
+      const map = (window as unknown as MapWin).__map;
+      map?.easeTo({ zoom: 17, duration: 1200, essential: true });
+      await new Promise((resolve) => setTimeout(resolve, 1250));
+      map?.easeTo({ zoom: 15, duration: 1200, essential: true });
+    });
+    await page.waitForFunction(
+      () =>
+        document.querySelector("[data-v2-perf-hud]")?.getAttribute("data-v2-perf-state") === "done",
+      { timeout: 30_000 },
+    );
+
+    const box = await page.evaluate(() => {
+      const hud = document.querySelector("[data-v2-perf-hud]") as HTMLElement | null;
+      const bar = document.querySelector("[data-v2-bar]") as HTMLElement | null;
+      if (!hud || !bar) throw new Error("HUD или полосы нет");
+      const line = hud.querySelector(".v2app-perf__line") as HTMLElement | null;
+      const note = hud.querySelector(".v2app-perf__note") as HTMLElement | null;
+      const rect = hud.getBoundingClientRect();
+      const barRect = bar.getBoundingClientRect();
+      return {
+        text: (hud.textContent ?? "").replace(/\s+/g, " ").trim(),
+        scrollWidth: hud.scrollWidth,
+        clientWidth: hud.clientWidth,
+        right: Math.round(rect.right * 10) / 10,
+        barRight: Math.round(barRect.right * 10) / 10,
+        barHeight: Math.round(barRect.height * 10) / 10,
+        line: line
+          ? { scroll: line.scrollWidth, client: line.clientWidth, text: line.textContent ?? "" }
+          : null,
+        note: note
+          ? { scroll: note.scrollWidth, client: note.clientWidth, text: note.textContent ?? "" }
+          : null,
+      };
+    });
+    console.log(
+      `[hud] 390 px: «${box.text}» · HUD ${box.clientWidth}/${box.scrollWidth} px, ` +
+        `край ${box.right} ≤ ${box.barRight}, полоса ${box.barHeight} px` +
+        ` · строки ${JSON.stringify([box.line, box.note])}`,
+    );
+
+    // Само число не срезано: и «мс», и «кадров» на месте.
+    expect(box.text, "fps и p95 в одной строке").toMatch(/fps\s+\d+[,.]\d\s*·\s*p95\s+\d+[,.]\d\s*мс/);
+    expect(box.text, "худший и кадров во второй").toMatch(/худший\s+\d+\s*мс\s*·\s*кадров\s+\d+/);
+    // И не вылезает за свою коробку/полосу.
+    expect(box.scrollWidth, "HUD не шире своей коробки").toBeLessThanOrEqual(box.clientWidth + 1);
+    expect(box.right, "правый край HUD внутри полосы").toBeLessThanOrEqual(box.barRight + 0.5);
+    expect(box.barHeight, "служебная полоса 40 px").toBe(40);
+    for (const part of [box.line, box.note]) {
+      expect(part, "строка HUD есть").not.toBeNull();
+      expect(part!.scroll, `«${part!.text}» не обрезана`).toBeLessThanOrEqual(part!.client + 1);
+    }
+  });
 });
 
 test.describe("перф", () => {

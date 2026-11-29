@@ -102,13 +102,16 @@ body:has(.v2app) {
 
 /* P3.6b: замер fps на экране (`?perf=1`). Живёт в служебной полосе 40 px,
    поэтому не перекрывает карту и не мешает жестам. Кегль 13 px — выше минимума
-   12,5; цвет — бумага на панели (≈17:1). */
+   12,5; цвет — бумага на панели (≈17:1). P3.6d: две короткие строки и
+   flex-shrink — при 390 px числа не обрезаются справа. */
 .v2app-perf {
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 2px;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
   font: 400 13px/1.15 var(--v2-mono);
   font-variant-numeric: tabular-nums;
   color: var(--v2-paper);
