@@ -130,6 +130,7 @@ export default function AppScreen() {
           id="building-sheet"
           data-sheet={sheetOpen ? "open" : "closed"}
           data-v2-card="1"
+          data-v2-card-tenure={session.tenure ?? "unknown"}
           className="v2app-sheet"
           aria-hidden={!sheetOpen}
           aria-label="Карточка объекта"
@@ -164,6 +165,16 @@ export default function AppScreen() {
                     <dt className="v2app-facts__key">Год постройки</dt>
                     <dd className="v2app-facts__value">
                       {selected.year === null ? "—" : String(selected.year)}
+                    </dd>
+                  </div>
+                  {/* P3.6e: жилой/нежилой в тайлах нет — пишем только то, что
+                      знаем: дом есть в компактном индексе или данных нет. */}
+                  <div className="v2app-facts__row">
+                    <dt className="v2app-facts__key">Дом</dt>
+                    <dd className="v2app-facts__value" data-v2-card-tenure-value="1">
+                      {session.tenure === "home"
+                        ? "жилой дом"
+                        : "жилой/нежилой не указан"}
                     </dd>
                   </div>
                   <div className="v2app-facts__row">
