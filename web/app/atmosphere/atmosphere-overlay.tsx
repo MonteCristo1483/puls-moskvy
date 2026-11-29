@@ -120,7 +120,17 @@ function moveToward(current: number, target: number, step: number): number {
   return Math.max(target, current - step);
 }
 
-export default function AtmosphereOverlay({ context }: { context: LayerContext }) {
+export default function AtmosphereOverlay({
+  context,
+  streams = true,
+}: {
+  context: LayerContext;
+  /**
+   * P3.6b: ленты ветра v1. v2 их не рисует вовсе (плоский кадр и бюджет fps) —
+   * по умолчанию `true`, поэтому v1 остаётся байт в байт прежним.
+   */
+  streams?: boolean;
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapRef = useRef(context.getMap());
   mapRef.current = context.getMap();
@@ -176,10 +186,12 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
     let drawnDots = -1;
 
     // Переходы «только прозрачностью»: линейно доходим до цели за 350 мс.
-    let streamAlpha = STREAM_OPACITY[kind];
+    // Ленты ветра в v2 выключены опцией `streams` — тогда цель 0 всегда.
+    const streamTarget = streams ? STREAM_OPACITY[kind] : 0;
+    let streamAlpha = streamTarget;
     let precipAlpha = hasPrecipitation(kind) ? 1 : 0;
     let fogAlpha = kind === "fog" ? 1 : 0;
-    const targetStream = STREAM_OPACITY[kind];
+    const targetStream = streamTarget;
     const targetPrecip = hasPrecipitation(kind) ? 1 : 0;
     const targetFog = kind === "fog" ? 1 : 0;
 
@@ -460,16 +472,19 @@ export default function AtmosphereOverlay({ context }: { context: LayerContext }
 
       const bearingDeg = flightBearingDeg(directionValue);
       const speedPx = streamSpeedPx(windValue);
-      const count = streamCount(windValue);
+      // Без лент ветра (v2) их не создаём: 0 частиц — 0 работы в кадре.
+      const count = streams ? streamCount(windValue) : 0;
       scene = {
         kind,
-        ribbons: createRibbons({
-          count,
-          width,
-          height,
-          bearingDeg,
-          rand: streamRandom(count),
-        }),
+        ribbons: streams
+          ? createRibbons({
+              count,
+              width,
+              height,
+              bearingDeg,
+              rand: streamRandom(count),
+            })
+          : [],
         rain:
           kind === "rain"
             ? createRain({

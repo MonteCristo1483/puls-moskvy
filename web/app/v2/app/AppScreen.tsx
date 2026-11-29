@@ -18,10 +18,12 @@
 import LayerHostV2 from "./LayerHostV2";
 import LayersV2 from "./layers-v2";
 import { V2_PALETTE, V2_TONES } from "./palette-v2";
+import PerfHudV2, { usePerfFlag } from "./perf-hud-v2";
 import PlateOverlay, { usePlateMode } from "./plate-v2";
 import SearchV2 from "./search-v2";
 import { useFacadeTone, useV2Session } from "./session";
 import SheetOverlay, { useSheetMode } from "./sheet-v2";
+import { useSkyMode } from "./sky-v2";
 import TimelineV2 from "./timeline-v2";
 
 /** Легенда — те же HEX, что в палитре карты (не «похожие на глаз»). */
@@ -52,6 +54,11 @@ export default function AppScreen() {
   // `off`: `PlateOverlay` не рендерится вовсе (0 элементов), канвас не меняет
   // размеров, контролы стоят там же, где без плиты.
   const plateMode = usePlateMode();
+  // P3.6b: погода оверлеем — `?sky=off|auto|clear|rain|snow|fog`; по умолчанию
+  // `off`, то есть кадр не меняется ни на пиксель.
+  const sky = useSkyMode();
+  // P3.6b: `?perf=1` — fps и p95 в служебной полосе (замер владельца на телефоне).
+  const perf = usePerfFlag();
 
   return (
     <div className="v2app" data-v2="app">
@@ -59,7 +66,11 @@ export default function AppScreen() {
 
       <header className="v2app-bar" data-v2-bar="1">
         <span className="v2app-brand">ПУЛЬС МОСКВЫ</span>
-        <span className="v2app-meta">MODEL-02 · 28.11.2026</span>
+        {perf ? (
+          <PerfHudV2 />
+        ) : (
+          <span className="v2app-meta">MODEL-02 · 28.11.2026</span>
+        )}
       </header>
 
       <main
@@ -102,6 +113,7 @@ export default function AppScreen() {
           visible={session.visible}
           theme="light"
           minutes={session.clockMinutes}
+          sky={sky}
         />
 
         {/* P3.5: плита-основание — тёмный торец с hazard-кантом. Только DOM,

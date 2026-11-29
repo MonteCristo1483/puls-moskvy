@@ -19,6 +19,7 @@ import type { LayerContext, LayerPlugin } from "../../layers/contract";
 import { factsStore, initialFacts } from "../../layers/facts-store";
 import { LAYERS } from "../../layers/registry";
 import { weatherStore } from "../../layers/weather-store";
+import { SkyOverlay, type SkyMode } from "./sky-v2";
 
 /** Плагины реестра, которых в v2 нет: canvas-атмосфера (P3.5). */
 export const V2_SKIPPED_LAYERS: readonly string[] = ["atmosphere"];
@@ -74,11 +75,17 @@ export default function LayerHostV2({
   visible,
   theme,
   minutes,
+  sky = "off",
 }: {
   visible: Visibility;
   theme: Theme;
   /** Выбранный час таймлайна, минуты от полуночи; null — живой режим. */
   minutes: number | null;
+  /**
+   * P3.6b: погода оверлеем. `off` (по умолчанию) — оверлея нет вовсе; `auto` —
+   * из живых данных; `clear|rain|snow|fog` — принудительно, для кадров и e2e.
+   */
+  sky?: SkyMode;
 }) {
   const context = useMemo<LayerContext>(
     () => ({
@@ -110,6 +117,8 @@ export default function LayerHostV2({
         if (!layerAvailable(layer, facts)) return null;
         return <LayerSlot key={layer.id} layer={layer} context={context} />;
       })}
+      {/* P3.6b: погодный canvas-оверлей — только когда режим включён явно. */}
+      {sky !== "off" ? <SkyOverlay context={context} mode={sky} /> : null}
     </div>
   );
 }
