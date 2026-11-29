@@ -42,7 +42,7 @@ LAYER = "buildings"
 
 # Attributes written to tiles. breakdown is an object in geojson; MVT has no
 # objects, so it travels as a JSON string.
-TILE_ATTRS = ("id", "index", "height", "address", "year")
+TILE_ATTRS = ("id", "index", "height", "levels", "hsrc", "address", "year")
 
 # Tiles-B: единый feature-filter (tippecanoe применяет к слою только его).
 # TILES-SEAMLESS: maxzoom теперь z14, поэтому breakdown пишем с z13, а дома

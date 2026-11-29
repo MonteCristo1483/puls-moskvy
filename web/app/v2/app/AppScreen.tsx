@@ -167,6 +167,26 @@ export default function AppScreen() {
                       {selected.year === null ? "—" : String(selected.year)}
                     </dd>
                   </div>
+                  {/* Этажность из тайла. 0 — высоты в данных нет (сцена
+                      дорисовывает 12 м), 1 — этажи × 3 м, 2 — измерение. */}
+                  <div className="v2app-facts__row">
+                    <dt className="v2app-facts__key">Этажность</dt>
+                    <dd className="v2app-facts__value" data-v2-card-levels="1">
+                      {selected.levels === null || selected.levels === undefined
+                        ? "—"
+                        : `${selected.levels} эт.`}
+                    </dd>
+                  </div>
+                  {selected.heightSource === 1 ? (
+                    <p className="v2app-sheet__hint" data-v2-card-height-note="1">
+                      Высота оценена: этажи × 3 м.
+                    </p>
+                  ) : null}
+                  {selected.heightSource === 0 ? (
+                    <p className="v2app-sheet__hint" data-v2-card-height-note="1">
+                      Высота оценена: в данных её нет, сцена ставит 12 м.
+                    </p>
+                  ) : null}
                   {/* P3.6e: жилой/нежилой в тайлах нет — пишем только то, что
                       знаем: дом есть в компактном индексе или данных нет. */}
                   <div className="v2app-facts__row">

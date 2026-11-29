@@ -269,6 +269,10 @@ export type TileTimings = {
 export type Scene3dPick = {
   id: number;
   height: number;
+  /** Этажность из тайла (1..60), null — в архиве её нет. */
+  levels: number | null;
+  /** Источник высоты: 0 догадка, 1 этажи × 3, 2 измерение; null — нет свойства. */
+  hsrc: number | null;
   /** Центр пятна в метрах сцены (x, z). */
   center: [number, number];
   address: string | null;
@@ -1749,6 +1753,8 @@ export async function mountScene3d(
   const toPick = (building: Building): Scene3dPick => ({
     id: building.id,
     height: building.height,
+    levels: building.levels,
+    hsrc: building.hsrc,
     center: [building.center[0], building.center[1]],
     address: building.address,
     index: building.index,

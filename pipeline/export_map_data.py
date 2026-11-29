@@ -21,6 +21,7 @@ collect()/export_outputs() — то же ядро для любого район
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -34,6 +35,8 @@ BUILDINGS_QUERY = """
 SELECT b.osm_id,
        ST_AsGeoJSON(b.geometry),
        h.height,
+       h.levels_raw,
+       h.height_source,
        s.index,
        s.breakdown,
        COALESCE(
@@ -115,6 +118,37 @@ PRESNYA = {
 }
 
 
+# height_source вьюхи buildings_with_height → код для клиента.
+# 0 — высоты нет (клиент подставит свою догадку), 1 — этажи × 3,
+# 2 — измеренная высота из тега height.
+H_SRC_NONE = 0
+H_SRC_LEVELS = 1
+H_SRC_TAG = 2
+_H_SRC_BY_SOURCE = {"levels": H_SRC_LEVELS, "tag": H_SRC_TAG}
+
+
+def height_source_code(source) -> int:
+    """Код источника высоты; неизвестное значение считается «данных нет»."""
+    if source is None:
+        return H_SRC_NONE
+    return _H_SRC_BY_SOURCE.get(str(source).strip().lower(), H_SRC_NONE)
+
+
+def levels_value(raw) -> int | None:
+    """Этажность целым числом из текстового тега (1..60), иначе None.
+
+    Диапазон тот же, что во вьюхе buildings_with_height: выбросы (0, 300
+    этажей из мусорного тега) не считаем этажностью.
+    """
+    if raw is None:
+        return None
+    match = re.match(r"\s*([0-9]+)", str(raw))
+    if not match:
+        return None
+    value = int(match.group(1))
+    return value if 1 <= value <= 60 else None
+
+
 def write_geojson(path: Path, features: list[dict]) -> None:
     payload = {"type": "FeatureCollection", "features": features}
     path.write_text(
@@ -148,6 +182,10 @@ def collect(
                 "id": osm_id,
                 "index": float(index) if (index is not None and is_home) else None,
                 "height": float(height) if height is not None else None,
+                # Этажность и происхождение высоты: без них клиент не может
+                # отличить «12 м по умолчанию» от «этажи × 3» и от измерения.
+                "levels": levels_value(levels_raw),
+                "hsrc": height_source_code(height_source),
                 "breakdown": breakdown if is_home else None,
                 "address": ", ".join(p for p in (street, housenumber) if p) or None,
                 "year": year,
@@ -155,8 +193,19 @@ def collect(
             },
             "geometry": json.loads(geom_json),
         }
-        for osm_id, geom_json, height, index, breakdown, street, housenumber, year, is_home
-        in cur.fetchall()
+        for (
+            osm_id,
+            geom_json,
+            height,
+            levels_raw,
+            height_source,
+            index,
+            breakdown,
+            street,
+            housenumber,
+            year,
+            is_home,
+        ) in cur.fetchall()
     ]
 
     cur.execute(
