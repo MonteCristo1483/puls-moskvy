@@ -303,6 +303,18 @@ export function useV2Session(): V2Session {
   );
   /** Последний тап по дому в 3D-сцене: чтобы карточка не искала дом повторно. */
   const scenePickRef = useRef<Scene3dPick | null>(null);
+  /**
+   * Свет сцены от таймлайна: `setTimeOfDay` текущей сцены (null — сцены нет)
+   * и последние выбранные минуты. Эффект `clockMinutes` может сработать раньше,
+   * чем сцена смонтируется (импорт чанка), поэтому минуты копятся в ref, а
+   * сцена при старте забирает их сама.
+   */
+  const sceneTimeOfDayRef = useRef<((minutes: number | null) => void) | null>(null);
+  const sceneMinutesRef = useRef<number | null>(null);
+  const applySceneTimeOfDay = (minutes: number | null) => {
+    sceneMinutesRef.current = minutes;
+    sceneTimeOfDayRef.current?.(minutes);
+  };
   const applyVisibilityRef = useRef<((v: Visibility) => void) | null>(null);
   const applyThemeRef = useRef<((t: Theme) => void) | null>(null);
   const selectedRef = useRef<SelectedBuilding | null>(null);
@@ -347,6 +359,14 @@ export function useV2Session(): V2Session {
   useEffect(() => {
     setClockMinutes(readTimelineParam(window.location.search));
   }, []);
+
+  // S4 (3D): свет сцены следует за таймлайном и `?t=` без перезагрузки.
+  // Эффект ровно на изменение, как у видимости слоёв (visibleRef): в 2D
+  // сцены нет, `setTimeOfDay` тогда null и вызов — no-op.
+  useEffect(() => {
+    applySceneTimeOfDay(clockMinutes);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clockMinutes]);
 
   // S7: ссылка на объект работ (?work=) включает слой «Стройки и работы»:
   // иначе deep link открыл бы карточку, а самих работ на карте не видно.
@@ -463,6 +483,10 @@ export function useV2Session(): V2Session {
             return;
           }
           destroy = handle.destroy;
+          // Свет выбранного часа: `?t=` мог быть в ссылке ещё до монтирования
+          // сцены — забираем последние минуты из ref, дальше их двигает эффект.
+          sceneTimeOfDayRef.current = handle.setTimeOfDay;
+          handle.setTimeOfDay(sceneMinutesRef.current);
 
           /**
            * Выбор по id из индекса (поиск и deep link): переезд к дому
@@ -531,6 +555,7 @@ export function useV2Session(): V2Session {
       return () => {
         cancelled = true;
         scenePickRef.current = null;
+        sceneTimeOfDayRef.current = null;
         selectRef.current = null;
         deselectRef.current = null;
         loadSearchIndexRef.current = null;

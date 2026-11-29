@@ -44,7 +44,10 @@ import {
   parseBasemapTile,
 } from "./basemap";
 import {
+  LIGHT,
   LEVELS,
+  NIGHT,
+  SUN_BASE_Y,
   SUN_DIR,
   TOKENS,
   createAreaMaterial,
@@ -52,10 +55,12 @@ import {
   createLightRig,
   createPlate,
   hazardPeriodFor,
+  lightingFor,
   paperLevelFor,
   plateThicknessFor,
   type PlateHandle,
   type Rect,
+  type SunLighting,
 } from "./terrain";
 import {
   ROAD_CASING_MIN_M,
@@ -66,11 +71,13 @@ import {
   type RoadUniforms,
 } from "./roads";
 import {
+  WALL_LIGHT,
   createFillMaterial,
   createOutlineMaterial,
   createWindowTexture,
   type LodUniforms,
 } from "./materials";
+import { moscowInstantAt, sunPosition } from "../solar";
 import "./scene3d.css";
 
 /* ---------------------------------------------------------------- параметры */
@@ -280,6 +287,12 @@ export type Scene3dHandle = {
   waitForStream: (timeoutMs?: number) => Promise<void>;
   /** Поставить камеру: центр [x, z] в метрах и высота кадра, м. */
   setView: (center: [number, number] | null, heightM?: number | null) => void;
+  /**
+   * Свет по таймлайну: минуты от московской полуночи. `null` — «Сейчас»,
+   * то есть опорное солнце Фазы 2 (утверждённый кадр без `?t=`): вызов ничего
+   * не меняет в картинке относительно montage без времени.
+   */
+  setTimeOfDay: (minutes: number | null) => void;
   currentView: () => Scene3dView;
   panBy: (dx: number, dz: number) => void;
   zoomBy: (factor: number) => void;
@@ -373,8 +386,10 @@ function isoDirection(): THREE.Vector3 {
   ).normalize();
 }
 
-/* -------------------------------------------------------------------- HUD */
+/** Ночной фон-«бумага»: к нему уходим от TOKENS.land по высоте Солнца. */
+const NIGHT_SKY = new THREE.Color(NIGHT.sky);
 
+/* -------------------------------------------------------------------- HUD */
 type Hud = { paint: (stats: Scene3dStats) => void; destroy: () => void };
 
 /**
@@ -509,6 +524,15 @@ export async function mountScene3d(
   let flatMode = false;
   let shadowOn = false;
   let shadowDirty = true;
+  /**
+   * Направление на Солнце, от которого считаются свет и тени. Без `?t=` это
+   * SUN_DIR (кадр Фазы 2), с `?t=HH:MM` — настоящий азимут/высота на выбранный
+   * час (solar.ts, опорная точка плиты).
+   */
+  const lightDir = SUN_DIR.clone();
+  const tmpLightDir = new THREE.Vector3();
+  /** Минуты таймлайна, применённые к свету; null — опорное солнце. */
+  let timeOfDay: number | null = null;
   const timings = { parse: [] as number[], build: [] as number[], total: [] as number[], fetch: [] as number[] };
 
   /** Точка земли под NDC-координатами кадра. */
@@ -981,13 +1005,29 @@ export async function mountScene3d(
     if (on) shadowDirty = true;
   };
 
-  /** Теневая камера по видимой земле: покрывает кадр, а не весь город. */
-  const updateShadowCamera = () => {
+  /**
+   * Теневая камера по видимой земле: покрывает кадр, а не весь город.
+   * Здесь же ставится позиция Солнца: направление directional — это
+   * position − target, и оно НЕ зависит от сдвига рига, поэтому свет всегда
+   * стоит над центром видимой земли (иначе на дальнем LOD, где тени выключены,
+   * солнце светило бы из опорной точки и карта освещения уезжала бы от кадра).
+   */
+  const updateLight = () => {
     shadowDirty = false;
-    if (!shadowOn) return;
     const rect = groundRect();
     const cx = (rect.minX + rect.maxX) / 2;
     const cz = (rect.minZ + rect.maxZ) / 2;
+    // Ночью Солнце ниже горизонта: тени всё равно не нужны (интенсивность 0),
+    // но теневую камеру держим над городом, а не под землёй.
+    tmpLightDir.copy(lightDir);
+    if (tmpLightDir.y < 0.06) {
+      tmpLightDir.y = 0.06;
+      tmpLightDir.normalize();
+    }
+    sun.position.set(cx, 0, cz).addScaledVector(tmpLightDir, 3000);
+    sun.target.position.set(cx, 0, cz);
+    sun.target.updateMatrixWorld();
+    if (!shadowOn) return;
     const half = Math.max(rect.maxX - rect.minX, rect.maxZ - rect.minZ) * 0.55;
     const shadowCamera = sun.shadow.camera;
     shadowCamera.left = -half;
@@ -997,10 +1037,64 @@ export async function mountScene3d(
     shadowCamera.near = 1;
     shadowCamera.far = 9000;
     shadowCamera.updateProjectionMatrix();
-    sun.position.set(cx, 0, cz).addScaledVector(SUN_DIR, 3000);
-    sun.target.position.set(cx, 0, cz);
-    sun.target.updateMatrixWorld();
     renderer.shadowMap.needsUpdate = true;
+  };
+
+  /**
+   * Свет выбранного часа (минуты от московской полуночи) или `null` — «Сейчас».
+   *
+   * `null` возвращает РОВНО константы Фазы 2 (SUN_DIR, LIGHT, WALL_LIGHT,
+   * фон-бумагу, нулевую ночь): без `?t=` кадр обязан совпадать с утверждённым
+   * владельцем, поэтому тут нет ни одного «вычисленного» множителя.
+   *
+   * Число: sunPosition на дату «сегодня» → направление (x — восток, z — юг,
+   * y — вверх), интенсивности по `lightingFor` (днём сумма = π, то есть
+   * земля/вода/зелень остаются токенами), uniforms домов, фон/clearColor и
+   * unlit-торец плиты. Тени только помечаются: `autoUpdate` не включаем.
+   */
+  const applyTimeOfDay = (minutes: number | null) => {
+    // Тот же час не пересчитываем: драг по шкале зовёт обновление на каждый
+    // пиксель, а пересчёт тени — самый дорогой шаг кадра.
+    if (minutes === timeOfDay) return;
+    timeOfDay = minutes;
+    let direction: THREE.Vector3 = SUN_DIR;
+    let lighting: SunLighting | null = null;
+    if (minutes !== null) {
+      const at = sunPosition(
+        moscowInstantAt(minutes, Date.now()),
+        ORIGIN.lat,
+        ORIGIN.lon,
+      );
+      const altitude = THREE.MathUtils.degToRad(at.altitudeDeg);
+      const azimuth = THREE.MathUtils.degToRad(at.azimuthDeg);
+      direction = new THREE.Vector3(
+        Math.cos(altitude) * Math.sin(azimuth),
+        Math.sin(altitude),
+        -Math.cos(altitude) * Math.cos(azimuth),
+      ).normalize();
+      lighting = lightingFor(direction);
+    }
+    lightDir.copy(direction);
+    sun.intensity = lighting ? lighting.sun : LIGHT.sun;
+    hemi.intensity = lighting ? lighting.hemi : LIGHT.hemi;
+    lod.uSunDir.value.copy(direction);
+    lod.uSun.value = lighting ? WALL_LIGHT.sun * lighting.sunUp : WALL_LIGHT.sun;
+    lod.uAmbient.value = lighting
+      ? WALL_LIGHT.ambient * lighting.ambientShare
+      : WALL_LIGHT.ambient;
+    lod.uSunY.value = lighting ? lighting.sinAlt : SUN_BASE_Y;
+    lod.uWindowNight.value = lighting ? lighting.night : 0;
+    // Торец hazard, светлая кромка и её линия — unlit: гасим тем же «светом дня».
+    plate.setExposure(lighting ? lighting.exposure : 1);
+    // Фон-бумага: днём ровно TOKENS.land, ночью — «чернильное небо».
+    const background = scene.background;
+    if (background instanceof THREE.Color) {
+      background.set(TOKENS.land);
+      if (lighting) background.lerp(NIGHT_SKY, lighting.night);
+      renderer.setClearColor(background, 1);
+    }
+    // Карту теней пересчитываем в ближайшем кадре, autoUpdate остаётся false.
+    shadowDirty = true;
   };
 
   const updateLod = () => {
@@ -1281,7 +1375,7 @@ export async function mountScene3d(
       dirty = false;
     }
     updateLod();
-    if (shadowDirty) updateShadowCamera();
+    if (shadowDirty) updateLight();
     drainQueue();
     pump(PUMP_BUDGET);
     updateLabels();
@@ -1696,6 +1790,14 @@ export async function mountScene3d(
       frameDts.length = 0;
     },
     currentView: () => ({ cx: view.cx, cz: view.cz, height: view.height }),
+    /**
+     * Свет таймлайна. `null` — «Сейчас»: ровно утверждённый кадр Фазы 2,
+     * без единого вычисленного множителя (см. applyTimeOfDay).
+     */
+    setTimeOfDay: (minutes) => {
+      applyTimeOfDay(minutes);
+      forceStats = true;
+    },
     panBy: (dx, dz) => {
       view.cx += dx;
       view.cz += dz;
