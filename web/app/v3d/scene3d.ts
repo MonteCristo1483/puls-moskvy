@@ -58,11 +58,15 @@ import {
   hazardPeriodFor,
   lightingFor,
   paperLevelFor,
+  plateBoundsOf,
+  plateSpanOf,
   plateThicknessFor,
   type PlateHandle,
+  type PlateRings,
   type Rect,
   type SunLighting,
 } from "./terrain";
+import { CITY_OUTLINE_RINGS } from "./city-outline";
 import {
   ROAD_CASING_MIN_M,
   ROAD_MIN_PX,
@@ -561,6 +565,18 @@ export async function mountScene3d(
   const { sun, hemi } = createLightRig();
   sun.target.position.set(0, 0, 0);
   scene.add(sun, sun.target, hemi);
+
+  /**
+   * Плита — контур города в метрах сцены, а не прямоугольник области.
+   * Контур лежит отслеживаемым ассетом `city-outline.ts` (583 точки из
+   * moskva-outline.geojson после упрощения 160 м): `web/public/data/` в git и
+   * в снапшот деплоя не входит, поэтому fetch в рантайме дал бы 404 и пустую
+   * плиту. В первом кадре — один основной ринг; API принимает список колец.
+   */
+  const plateRings: PlateRings = CITY_OUTLINE_RINGS;
+  /** Наибольший размер плиты, м: от него толщина торца. */
+  const plateSpan = plateSpanOf(plateRings);
+  const plateBounds = plateBoundsOf(plateRings);
 
   const ground = createGround();
   const plate: PlateHandle = createPlate();
@@ -1318,10 +1334,11 @@ export async function mountScene3d(
     const worldPerPx = view.height / Math.max(1, height);
     roadUniforms.uMinHalfBody.value = ROAD_MIN_PX.halfBody * worldPerPx;
     roadUniforms.uCasing.value = Math.max(ROAD_CASING_MIN_M, ROAD_MIN_PX.casing * worldPerPx);
-    // Торец плиты: на городском масштабе 14 м — 2 px, поэтому вытягиваем.
-    const thickness = plateThicknessFor(view.height);
+    // Торец плиты: ~1 % наибольшего размера контура в зажиме 14…600 м —
+    // 14 м на 73×90 км давали доли пикселя и были невидимы.
+    const thickness = plateThicknessFor(view.height, plateSpan);
     if (Math.abs(thickness - plate.thickness()) > 0.2) {
-      plate.update(CITY, thickness);
+      plate.update(plateRings, thickness);
       ground.position.y = paperLevelFor(thickness);
       if (shadowOn) shadowDirty = true;
     }
@@ -1381,11 +1398,12 @@ export async function mountScene3d(
       projVec.set(x, y, z).project(camera);
       return [(projVec.x * 0.5 + 0.5) * width, (-projVec.y * 0.5 + 0.5) * height];
     };
-    // Грань maxX: торец — вертикальный отрезок у кромки.
-    const top = project(CITY.maxX, LEVELS.plateTop, CITY.maxZ);
-    const bottom = project(CITY.maxX, LEVELS.plateTop - thickness, CITY.maxZ);
-    const alongA = project(CITY.maxX, LEVELS.plateTop, CITY.maxZ);
-    const alongB = project(CITY.maxX, LEVELS.plateTop, CITY.maxZ - 100);
+    // Грань maxX/maxZ плиты: торец — вертикальный отрезок у кромки. Кромка —
+    // bbox контура города, а не bbox области: плита теперь по контуру.
+    const top = project(plateBounds.maxX, LEVELS.plateTop, plateBounds.maxZ);
+    const bottom = project(plateBounds.maxX, LEVELS.plateTop - thickness, plateBounds.maxZ);
+    const alongA = project(plateBounds.maxX, LEVELS.plateTop, plateBounds.maxZ);
+    const alongB = project(plateBounds.maxX, LEVELS.plateTop, plateBounds.maxZ - 100);
     const pxPerM = Math.hypot(alongB[0] - alongA[0], alongB[1] - alongA[1]) / 100;
     return {
       plate: Math.hypot(bottom[0] - top[0], bottom[1] - top[1]),
@@ -2134,7 +2152,7 @@ export async function mountScene3d(
     selectionLineMaterial.resolution.set(width, height);
     plate.setResolution(width, height);
     applyCamera();
-    plate.update(CITY, plateThicknessFor(view.height));
+    plate.update(plateRings, plateThicknessFor(view.height, plateSpan));
     ground.position.y = paperLevelFor(plate.thickness());
     dirty = true;
   };
@@ -2143,7 +2161,7 @@ export async function mountScene3d(
   applyCamera();
   updateLod();
   updateStream();
-  plate.update(CITY, plateThicknessFor(view.height));
+  plate.update(plateRings, plateThicknessFor(view.height, plateSpan));
   ground.position.y = paperLevelFor(plate.thickness());
   updateLabels();
   onStatus?.("гружу первые тайлы…");
