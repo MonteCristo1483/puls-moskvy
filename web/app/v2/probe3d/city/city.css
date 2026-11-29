@@ -46,3 +46,47 @@
   font: 500 12px/1.4 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   color: #8a877e;
 }
+
+/* Выноски: чёрная плашка + белый текст (контраст 19.7:1) и тонкая линия к
+   точке объекта. Слой над канвасом, но событий не ловит. */
+.city-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.city-label {
+  position: absolute;
+  inset: 0;
+}
+
+.city-label__dot {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 1px;
+  background: #0b0b0c;
+}
+
+.city-label__line {
+  position: absolute;
+  height: 1px;
+  background: #0b0b0c;
+  transform-origin: 0 50%;
+  opacity: 0.9;
+}
+
+.city-label__plate {
+  position: absolute;
+  display: block;
+  padding: 4px 8px 5px;
+  border-radius: 2px;
+  background: #0b0b0c;
+  color: #ffffff;
+  font: 600 12px/1.2 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}

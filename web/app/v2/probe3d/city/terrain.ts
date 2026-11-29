@@ -32,11 +32,20 @@ export const TOKENS = {
 } as const;
 
 export const PLATE = {
-  /** Глубина торца, м. */
+  /** Глубина торца на ближнем LOD, м. */
   thickness: 14,
+  /**
+   * Глубина торца на дальнем LOD, м. На городском масштабе 14 м — это ~2 px,
+   * и hazard читается точками: торец вытягивается до 40 м, чтобы полосы
+   * укладывались в 2–3 px и чередование было видно (как в r01/r16).
+   */
+  farThickness: 40,
+  /** Границы плавного перехода по высоте кадра, м. */
+  growFrom: 2000,
+  growTo: 3200,
   /** Ширина светлой кромки сверху, м. */
   rimWidth: 1.6,
-  /** Hazard: период и ширина полосы, м. */
+  /** Hazard: период и ширина полосы, м (масштабируются от толщины торца). */
   hazardPeriod: 3,
   hazardBand: 1.35,
   /** Доля длины грани от торца, занятая «маячком» (r01: полосы у углов). */
@@ -45,15 +54,42 @@ export const PLATE = {
   hazardMax: 420,
 } as const;
 
-/** Уровни: земля/зелень/вода — тонкие подкладки, дома стоят на y=0. */
+/** Сглаживание 0→1 на отрезке. */
+const smoothstep = (edge0: number, edge1: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * Толщина торца плиты по высоте кадра: 14 м вблизи, 40 м на городском
+ * масштабе, плавно между growFrom и growTo.
+ */
+export function plateThicknessFor(viewHeight: number): number {
+  return PLATE.thickness + (PLATE.farThickness - PLATE.thickness) * smoothstep(PLATE.growFrom, PLATE.growTo, viewHeight);
+}
+
+/**
+ * Период hazard-полос, м: на толстом торце мелкая полоса 3 м — это доли
+ * пикселя, поэтому период едет вместе с толщиной (минимум — токен 3 м).
+ */
+export function hazardPeriodFor(thickness: number): number {
+  return Math.max(PLATE.hazardPeriod, thickness * 0.9);
+}
+
+/** Высота бумаги за плитой: всегда на 15 см ниже ЕЁ НИЗА (иначе виден зазор под торцом). */
+export function paperLevelFor(thickness: number): number {
+  return LEVELS.plateTop - thickness - 0.15;
+}
+
+/** Уровни: земля/зелень/вода/дороги — тонкие подкладки, дома стоят на y=0. */
 export const LEVELS = {
-  /** Бумага за плитой — на уровне ЕЁ НИЗА: иначе бесконечная подложка
-   *  перекрывает торцы плиты и 14 м превращаются в 0.1 м. */
-  outside: -0.25 - PLATE.thickness - 0.15,
   plateTop: -0.25,
-  green: -0.16,
-  water: -0.1,
-  rim: -0.19,
+  green: -0.2,
+  water: -0.15,
+  /** Дороги выше воды (мосты) и ниже домов; кайма — на 2 см под полотном. */
+  roadCasing: -0.11,
+  roadBody: -0.09,
+  rim: -0.23,
   rimLine: -0.02,
 } as const;
 
@@ -127,11 +163,14 @@ export function createAreaMaterial(hex: string, clip?: Rect): THREE.MeshLambertM
   return material;
 }
 
-/** Внешняя земля: далеко за плитой, чтобы кадр не обрывался. */
+/**
+ * Внешняя земля: далеко за плитой, чтобы кадр не обрывался. Плоскость лежит на
+ * y=0 и опускается вниз по низу торца (paperLevelFor) — иначе под торцом
+ * видна щель на толщину плиты.
+ */
 export function createGround(): THREE.Mesh {
   const geometry = new THREE.PlaneGeometry(60_000, 60_000, 1, 1);
   geometry.rotateX(-Math.PI / 2);
-  geometry.translate(0, LEVELS.outside, 0);
   const mesh = new THREE.Mesh(geometry, createAreaMaterial(TOKENS.land));
   mesh.name = "ground";
   mesh.receiveShadow = true;
@@ -199,8 +238,10 @@ export type PlateHandle = {
   sides: THREE.Mesh;
   rim: THREE.Mesh;
   line: LineSegments2;
-  /** Прямоугольник плиты в метрах; пересборка — без аллокаций. */
-  update: (rect: Rect) => void;
+  /** Прямоугольник плиты и толщина торца в метрах; пересборка — без аллокаций. */
+  update: (rect: Rect, thickness: number) => void;
+  /** Толщина торца сейчас, м. */
+  thickness: () => number;
   setResolution: (width: number, height: number) => void;
   dispose: () => void;
 };
@@ -283,6 +324,8 @@ export function createPlate(): PlateHandle {
 
   /* ------------------------------------------------------------ обновление */
 
+  let currentThickness: number = PLATE.thickness;
+
   const writeQuad = (
     positions: Float32Array,
     normals: Float32Array | null,
@@ -308,10 +351,16 @@ export function createPlate(): PlateHandle {
     }
   };
 
-  const update = (rect: Rect) => {
+  const update = (rect: Rect, thickness: number) => {
     const { minX, maxX, minZ, maxZ } = rect;
     const y = LEVELS.plateTop;
-    const bottom = y - PLATE.thickness;
+    const bottom = y - thickness;
+    currentThickness = thickness;
+    // Hazard: период полос едет вместе с толщиной торца, иначе на 40 м мелкая
+    // полоса 3 м — доли пикселя и торец становится ровным серым.
+    const period = hazardPeriodFor(thickness);
+    sideMaterial.uniforms.uPeriod.value = period;
+    sideMaterial.uniforms.uBand.value = period * (PLATE.hazardBand / PLATE.hazardPeriod);
 
     // верх плиты (2 треугольника)
     writeQuad(topPositions, topNormals, 0, [minX, y, minZ], [maxX, y, minZ], [maxX, y, maxZ], [minX, y, maxZ]);
@@ -337,7 +386,7 @@ export function createPlate(): PlateHandle {
         [x0, y, z0],
       ];
       const u = [0, len, len, 0];
-      const v = [PLATE.thickness, PLATE.thickness, 0, 0];
+      const v = [thickness, thickness, 0, 0];
       const order = [0, 3, 2, 0, 2, 1]; // низ-лево → верх → низ-право
       for (let i = 0; i < 6; i++) {
         const corner = corners[order[i]];
@@ -401,7 +450,7 @@ export function createPlate(): PlateHandle {
     lineAttr.data.needsUpdate = true;
   };
 
-  update({ minX: -100, maxX: 100, minZ: -100, maxZ: 100 });
+  update({ minX: -100, maxX: 100, minZ: -100, maxZ: 100 }, PLATE.thickness);
 
   return {
     group,
@@ -410,6 +459,7 @@ export function createPlate(): PlateHandle {
     rim,
     line,
     update,
+    thickness: () => currentThickness,
     setResolution: (width, height) => lineMaterial.resolution.set(width, height),
     dispose: () => {
       topGeometry.dispose();

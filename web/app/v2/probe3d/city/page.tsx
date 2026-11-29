@@ -87,9 +87,14 @@ export default function ProbeCityPage() {
             {stats.tileZoom} · кадр {fmt(stats.spanM)} м
           </div>
           <div className="city__debug-line">
-            окна {stats.windowPx} px {stats.windowsOn ? "вкл" : "выкл (плоский тон)"} · тени{" "}
+            окна {stats.windowPx} px → {stats.windowPxEff} px (×{stats.windowStretch}){" "}
+            {stats.windowsOn ? "вкл" : "выкл (плоский тон)"} · тени{" "}
             {stats.shadowsOn ? `вкл ${stats.shadowMap}` : "выкл"} · зелень {stats.greenPolys} · вода{" "}
             {stats.waterPolys}
+          </div>
+          <div className="city__debug-line">
+            дороги {stats.roads} · {stats.roadMB} МБ · плита {stats.plateM} м = {stats.platePx} px ·
+            hazard {stats.hazardPx} px · выносок {stats.labelsVisible}/{stats.labels}
           </div>
         </div>
       ) : null}

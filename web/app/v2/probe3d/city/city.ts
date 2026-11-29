@@ -49,9 +49,20 @@ import {
   createGround,
   createLightRig,
   createPlate,
+  hazardPeriodFor,
+  paperLevelFor,
+  plateThicknessFor,
   type PlateHandle,
   type Rect,
 } from "./terrain";
+import {
+  ROAD_CASING_MIN_M,
+  ROAD_MIN_PX,
+  buildRoadGeometry,
+  createRoadMaterial,
+  roadGeometryBytes,
+  type RoadUniforms,
+} from "./roads";
 import {
   createFillMaterial,
   createOutlineMaterial,
@@ -65,10 +76,14 @@ const CAM_DIST = 24000;
 /** Порог «плоского плана» в мировых единицах кадра (высота frustum, м). */
 const LOD_HEIGHT = { far: 2000, near: 700 };
 /**
- * Окна — по фактическому размеру ячейки на экране (CSS px), не по зуму:
- * меньше 3 px читается «перфорацией», поэтому там плоский тон.
+ * Окна — по фактическому размеру ячейки на экране (CSS px). На телефоне ячейка
+ * 2.54 px: «выключить окна» даёт пустые фасады, поэтому шаг окон КРУПНЕЕТ
+ * (UV-скейл текстуры), пока эффективная ячейка не станет 5.2 px. Порог тот же,
+ * но считается по уже увеличенной ячейке.
  */
 const WINDOW_PX = { off: 3, on: 5 };
+/** Целевой и предельный масштаб шага окон: ×1…×3. */
+const WINDOW_STRETCH = { targetPx: 5.2, max: 3 };
 /** Выше этой высоты кадра тени выключаем: shadow pass не платим. */
 const SHADOW_MAX_HEIGHT = 800;
 /** Карта теней по зуму: ближний LOD — 2048, средний — 1024. */
@@ -133,8 +148,12 @@ export type CityStats = {
   fps: number;
   heightMix: number;
   windowMix: number;
-  /** Фактическая ячейка окна на экране, CSS px. */
+  /** Фактическая ячейка окна на экране, CSS px (до увеличения шага). */
   windowPx: number;
+  /** Эффективная ячейка окна после UV-скейла, CSS px — по ней работает порог. */
+  windowPxEff: number;
+  /** Масштаб шага окон ×1…×3. */
+  windowStretch: number;
   windowsOn: boolean;
   /** Тени включены (ближний/средний LOD). */
   shadowsOn: boolean;
@@ -142,6 +161,17 @@ export type CityStats = {
   /** Полигоны зелени/воды в загруженных тайлах. */
   greenPolys: number;
   waterPolys: number;
+  /** Дорог (лент) в загруженных тайлах и их байты. */
+  roads: number;
+  roadMB: number;
+  /** Толщина торца плиты и её экранный размер, м / CSS px. */
+  plateM: number;
+  platePx: number;
+  /** Период hazard-полос на экране, CSS px. */
+  hazardPx: number;
+  /** Выносок в DOM и сколько из них в кадре. */
+  labels: number;
+  labelsVisible: number;
   bufferMB: number;
   heapMB: number;
 };
@@ -164,9 +194,17 @@ export type MeasureResult = {
   heightMix: number;
   windowMix: number;
   windowPx: number;
+  windowPxEff: number;
+  windowStretch: number;
   shadowsOn: boolean;
   greenPolys: number;
   waterPolys: number;
+  roads: number;
+  roadMB: number;
+  plateM: number;
+  platePx: number;
+  hazardPx: number;
+  labelsVisible: number;
 };
 
 export type TileTimings = {
@@ -229,14 +267,32 @@ type TileEntry = {
   bytes: number;
   noRoof: number;
   flat: boolean | null;
-  /** Второй конвейер: зелень/вода этого же тайла. */
+  /** Второй конвейер: зелень/вода/дороги этого же тайла. */
   baseState: "idle" | "fetch" | "ready";
   greenMesh: THREE.Mesh | null;
   waterMesh: THREE.Mesh | null;
+  roadMesh: THREE.Mesh | null;
   greenPolys: number;
   waterPolys: number;
+  roads: number;
+  roadBytes: number;
   baseBytes: number;
 };
+
+/**
+ * Выноски — как в r01/r16: чёрная плашка с белым текстом и тонкая линия к точке
+ * объекта. Координаты проверены по тайлам z14 (scripts/tmp-inspect-anchors.mjs):
+ *  - Матросская Тишина — узловая улица у центра кадра (tertiary, 137,-18);
+ *  - квартал — П-образный дом 20 025 м² высотой 24 м (bbox x 432..627, z 436..620):
+ *    точка на южном углу крыши, не в дворе;
+ *  - Сокольники — лесной массив, кольцо wood 73 596 м² на северо-западе.
+ * dx/dy — смещение плашки от точки в CSS px (линия идёт к ближнему углу).
+ */
+const ANNOTATIONS = [
+  { id: "matrosskaya", text: "Матросская Тишина", x: 137, z: -18, dx: -206, dy: -64 },
+  { id: "block", text: "квартал", x: 544, z: 616, dx: 128, dy: -58 },
+  { id: "sokolniki", text: "Сокольники", x: -1489, z: -1379, dx: -150, dy: -54 },
+] as const;
 
 type Heap = { usedJSHeapSize: number };
 const heapSize = (): number => {
@@ -298,6 +354,7 @@ export async function createCityScene(
   const windowTexture = createWindowTexture();
   const { material: fillMaterial, uniforms: lod } = createFillMaterial(windowTexture);
   const { material: outlineMaterial } = createOutlineMaterial(lod, 1, 1);
+  const { material: roadMaterial, uniforms: roadUniforms } = createRoadMaterial(DISTRICT);
 
   const origin = metersAt(ORIGIN.lon, ORIGIN.lat);
   const view = { cx: origin[0], cz: origin[1], height: 2200 };
@@ -401,6 +458,7 @@ export async function createCityScene(
   const projectA = new THREE.Vector3();
   const projectB = new THREE.Vector3();
   const projectC = new THREE.Vector3();
+  const projVec = new THREE.Vector3();
 
   /** Экранная длина ячейки окна (CSS px) по фактической проекции, не по зуму. */
   function windowCellPx(): number {
@@ -507,6 +565,10 @@ export async function createCityScene(
       scene.remove(entry.waterMesh);
       entry.waterMesh.geometry.dispose();
     }
+    if (entry.roadMesh) {
+      scene.remove(entry.roadMesh);
+      entry.roadMesh.geometry.dispose();
+    }
     entry.geometry?.fill.dispose();
     entry.geometry?.outline.dispose();
     tiles.delete(entry.key);
@@ -528,18 +590,23 @@ export async function createCityScene(
         }
         let water: ReturnType<typeof parseBasemapTile>["water"] = [];
         let green: ReturnType<typeof parseBasemapTile>["green"] = [];
+        let roads: ReturnType<typeof parseBasemapTile>["roads"] = [];
         let points = 0;
+        let roadPoints = 0;
         try {
           const areas = parseBasemapTile(raw.data, entry.z, entry.x, entry.y);
           water = areas.water;
           green = areas.green;
+          roads = areas.roads;
           points = areas.points;
+          roadPoints = areas.roadPoints;
         } catch (error) {
           console.warn("[city] basemap-тайл не разобран", entry.key, error);
         }
         entry.greenPolys = green.length;
         entry.waterPolys = water.length;
-        entry.baseBytes = points * 16;
+        entry.roads = roads.length;
+        entry.baseBytes = points * 16 + roadPoints * 8;
 
         const greenGeometry = buildAreaGeometry(green, LEVELS.green);
         if (greenGeometry) {
@@ -562,6 +629,19 @@ export async function createCityScene(
           scene.add(mesh);
           entry.waterMesh = mesh;
           entry.baseBytes += areaGeometryBytes(waterGeometry);
+        }
+        // Дороги: один меш на тайл (полотно + кайма в одной геометрии).
+        const roadGeometry = buildRoadGeometry(roads, LEVELS.roadCasing, LEVELS.roadBody);
+        if (roadGeometry) {
+          const mesh = new THREE.Mesh(roadGeometry, roadMaterial);
+          mesh.name = `tile-road-${entry.key}`;
+          mesh.frustumCulled = false;
+          mesh.receiveShadow = true;
+          mesh.renderOrder = 3;
+          scene.add(mesh);
+          entry.roadMesh = mesh;
+          entry.roadBytes = roadGeometryBytes(roadGeometry);
+          entry.baseBytes += entry.roadBytes;
         }
         entry.baseState = "ready";
         if (shadowOn) renderer.shadowMap.needsUpdate = true;
@@ -734,8 +814,11 @@ export async function createCityScene(
         baseState: "idle",
         greenMesh: null,
         waterMesh: null,
+        roadMesh: null,
         greenPolys: 0,
         waterPolys: 0,
+        roads: 0,
+        roadBytes: 0,
         baseBytes: 0,
       };
       tiles.set(key, entry);
@@ -760,6 +843,10 @@ export async function createCityScene(
   };
 
   let windowPx = 0;
+  let windowPxEff = 0;
+  let windowStretch = 1;
+  let platePx = 0;
+  let hazardPx = 0;
 
   /** Тени: включаем/выключаем по LOD, карта теней — по зуму. */
   const setShadowMode = (on: boolean) => {
@@ -804,11 +891,27 @@ export async function createCityScene(
 
   const updateLod = () => {
     const heightMix = smoothstep(LOD_HEIGHT.far, LOD_HEIGHT.near, view.height);
-    // Окна — по фактической ячейке на экране: <3 px плоский тон, 3–5 px плавно.
+    // Окна — по фактической ячейке на экране, но шаг крупнеет, пока она не
+    // станет читаемой: на телефоне 2.54 px → ×2 → 5.2 px и окна ВКЛ.
     windowPx = windowCellPx();
-    const windowMix = smoothstep(WINDOW_PX.off, WINDOW_PX.on, windowPx);
+    const stretch = Math.min(WINDOW_STRETCH.max, Math.max(1, WINDOW_STRETCH.targetPx / Math.max(windowPx, 0.01)));
+    windowPxEff = windowPx * stretch;
+    windowStretch = stretch;
+    const windowMix = smoothstep(WINDOW_PX.off, WINDOW_PX.on, windowPxEff);
     lod.uHeightMix.value = heightMix;
     lod.uWindowMix.value = windowMix;
+    lod.uWindowStretch.value = stretch;
+    // Ширина дорог: минимум в CSS px, чтобы лента не тонула на дальнем LOD.
+    const worldPerPx = view.height / Math.max(1, height);
+    roadUniforms.uMinHalfBody.value = ROAD_MIN_PX.halfBody * worldPerPx;
+    roadUniforms.uCasing.value = Math.max(ROAD_CASING_MIN_M, ROAD_MIN_PX.casing * worldPerPx);
+    // Торец плиты: на городском масштабе 14 м — 2 px, поэтому вытягиваем.
+    const thickness = plateThicknessFor(view.height);
+    if (Math.abs(thickness - plate.thickness()) > 0.2) {
+      plate.update(DISTRICT, thickness);
+      ground.position.y = paperLevelFor(thickness);
+      if (shadowOn) shadowDirty = true;
+    }
     const nextFlat = heightMix < FLAT_EPSILON;
     if (nextFlat !== flatMode) {
       flatMode = nextFlat;
@@ -840,6 +943,8 @@ export async function createCityScene(
     let noRoof = 0;
     let greenPolys = 0;
     let waterPolys = 0;
+    let roads = 0;
+    let roadBytes = 0;
     for (const entry of tiles.values()) {
       if (entry.state === "ready") {
         buildings += entry.count;
@@ -849,15 +954,39 @@ export async function createCityScene(
       } else loading++;
       greenPolys += entry.greenPolys;
       waterPolys += entry.waterPolys;
+      roads += entry.roads;
+      roadBytes += entry.roadBytes;
       bytes += entry.baseBytes;
     }
-    return { buildings, bytes, ready, loading, noRoof, greenPolys, waterPolys };
+    return { buildings, bytes, ready, loading, noRoof, greenPolys, waterPolys, roads, roadBytes };
+  };
+
+  /** Экранные размеры плиты: торец и период hazard-полос, CSS px. */
+  const plateMetrics = () => {
+    const thickness = plate.thickness();
+    const project = (x: number, y: number, z: number): [number, number] => {
+      projVec.set(x, y, z).project(camera);
+      return [(projVec.x * 0.5 + 0.5) * width, (-projVec.y * 0.5 + 0.5) * height];
+    };
+    // Грань maxX: торец — вертикальный отрезок у кромки.
+    const top = project(DISTRICT.maxX, LEVELS.plateTop, DISTRICT.maxZ);
+    const bottom = project(DISTRICT.maxX, LEVELS.plateTop - thickness, DISTRICT.maxZ);
+    const alongA = project(DISTRICT.maxX, LEVELS.plateTop, DISTRICT.maxZ);
+    const alongB = project(DISTRICT.maxX, LEVELS.plateTop, DISTRICT.maxZ - 100);
+    const pxPerM = Math.hypot(alongB[0] - alongA[0], alongB[1] - alongA[1]) / 100;
+    return {
+      plate: Math.hypot(bottom[0] - top[0], bottom[1] - top[1]),
+      hazard: hazardPeriodFor(thickness) * pxPerM,
+    };
   };
 
   const snapshot = (): CityStats => {
-    const { buildings, bytes, ready, loading, noRoof, greenPolys, waterPolys } = totals();
+    const { buildings, bytes, ready, loading, noRoof, greenPolys, waterPolys, roads, roadBytes } = totals();
     const info = renderer.info;
     const frameMs = avg(frameDts);
+    const metrics = plateMetrics();
+    platePx = metrics.plate;
+    hazardPx = metrics.hazard;
     return {
       buildings,
       noRoof,
@@ -879,11 +1008,20 @@ export async function createCityScene(
       heightMix: round(lod.uHeightMix.value, 2),
       windowMix: round(lod.uWindowMix.value, 2),
       windowPx: round(windowPx, 2),
+      windowPxEff: round(windowPxEff, 2),
+      windowStretch: round(windowStretch, 2),
       windowsOn: lod.uWindowMix.value > 0.5,
       shadowsOn: shadowOn,
       shadowMap: sun.shadow.mapSize.x,
       greenPolys,
       waterPolys,
+      roads,
+      roadMB: round(roadBytes / 1024 / 1024, 2),
+      plateM: round(plate.thickness(), 1),
+      platePx: round(metrics.plate, 2),
+      hazardPx: round(metrics.hazard, 2),
+      labels: labels.length,
+      labelsVisible,
       bufferMB: round(bytes / 1024 / 1024, 1),
       heapMB: heapSize(),
     };
@@ -931,6 +1069,83 @@ export async function createCityScene(
       requestAnimationFrame(check);
     });
 
+  /* --------------------------------------------------------------- выноски */
+
+  const labelLayer = document.createElement("div");
+  labelLayer.className = "city-labels";
+  labelLayer.setAttribute("aria-hidden", "true");
+  host.appendChild(labelLayer);
+
+  type LabelHandle = {
+    spec: (typeof ANNOTATIONS)[number];
+    root: HTMLElement;
+    dot: HTMLElement;
+    line: HTMLElement;
+    plate: HTMLElement;
+    plateW: number;
+    plateH: number;
+  };
+
+  const labels: LabelHandle[] = ANNOTATIONS.map((spec) => {
+    const root = document.createElement("div");
+    root.className = "city-label";
+    const dot = document.createElement("i");
+    dot.className = "city-label__dot";
+    const line = document.createElement("i");
+    line.className = "city-label__line";
+    const plate = document.createElement("span");
+    plate.className = "city-label__plate";
+    plate.textContent = spec.text;
+    root.append(dot, line, plate);
+    labelLayer.appendChild(root);
+    return { spec, root, dot, line, plate, plateW: 0, plateH: 0 };
+  });
+
+  let labelsVisible = 0;
+  const labelVec = new THREE.Vector3();
+
+  /** Позиция выносок: проекция мировой точки в CSS px каждый кадр. */
+  const updateLabels = () => {
+    let visible = 0;
+    for (const label of labels) {
+      const { spec } = label;
+      labelVec.set(spec.x, 0, spec.z).project(camera);
+      const sx = (labelVec.x * 0.5 + 0.5) * width;
+      const sy = (-labelVec.y * 0.5 + 0.5) * height;
+      // Точка объекта вне кадра — выноски нет: плашка, приколотая к краю,
+      // врёт про то, куда указывает.
+      if (sx < 0 || sx > width || sy < 0 || sy > height) {
+        label.root.style.display = "none";
+        continue;
+      }
+      visible++;
+      label.root.style.display = "";
+      if (!label.plateW) {
+        label.plateW = label.plate.offsetWidth;
+        label.plateH = label.plate.offsetHeight;
+      }
+      const w = label.plateW;
+      const h = label.plateH;
+      // Плашка смещена от точки, но не выходит за кадр.
+      const px = Math.min(Math.max(sx + spec.dx, 6), Math.max(6, width - w - 6));
+      const py = Math.min(Math.max(sy + spec.dy, 6), Math.max(6, height - h - 6));
+      label.plate.style.left = `${px}px`;
+      label.plate.style.top = `${py}px`;
+      label.dot.style.left = `${sx}px`;
+      label.dot.style.top = `${sy}px`;
+      // Линия — от точки-якоря к ближайшей точке плашки.
+      const tx = Math.min(Math.max(sx, px), px + w);
+      const ty = Math.min(Math.max(sy, py), py + h);
+      const len = Math.hypot(tx - sx, ty - sy);
+      const angle = Math.atan2(ty - sy, tx - sx);
+      label.line.style.left = `${sx}px`;
+      label.line.style.top = `${sy}px`;
+      label.line.style.width = `${Math.max(0, len).toFixed(1)}px`;
+      label.line.style.transform = `rotate(${angle.toFixed(4)}rad)`;
+    }
+    labelsVisible = visible;
+  };
+
   /* ------------------------------------------------------------------- цикл */
 
   const loop = (time: number) => {
@@ -951,6 +1166,7 @@ export async function createCityScene(
     if (shadowDirty) updateShadowCamera();
     drainQueue();
     pump(PUMP_BUDGET);
+    updateLabels();
     renderer.render(scene, camera);
     const renderMs = performance.now() - frameStart;
     lastRenderMs = renderMs;
@@ -984,9 +1200,17 @@ export async function createCityScene(
             heightMix: current.heightMix,
             windowMix: current.windowMix,
             windowPx: current.windowPx,
+            windowPxEff: current.windowPxEff,
+            windowStretch: current.windowStretch,
             shadowsOn: current.shadowsOn,
             greenPolys: current.greenPolys,
             waterPolys: current.waterPolys,
+            roads: current.roads,
+            roadMB: current.roadMB,
+            plateM: current.plateM,
+            platePx: current.platePx,
+            hazardPx: current.hazardPx,
+            labelsVisible: current.labelsVisible,
           });
         }
       }
@@ -1140,7 +1364,8 @@ export async function createCityScene(
     outlineMaterial.resolution.set(width, height);
     plate.setResolution(width, height);
     applyCamera();
-    plate.update(DISTRICT);
+    plate.update(DISTRICT, plateThicknessFor(view.height));
+    ground.position.y = paperLevelFor(plate.thickness());
     dirty = true;
   };
 
@@ -1148,7 +1373,9 @@ export async function createCityScene(
   applyCamera();
   updateLod();
   updateStream();
-  plate.update(DISTRICT);
+  plate.update(DISTRICT, plateThicknessFor(view.height));
+  ground.position.y = paperLevelFor(plate.thickness());
+  updateLabels();
   onStatus?.("гружу первые тайлы…");
 
   // Первые тайлы грузим заранее, чтобы кадр был не пустым.
@@ -1227,11 +1454,13 @@ export async function createCityScene(
       canvas.removeEventListener("pointercancel", onPointerUp);
       canvas.removeEventListener("wheel", onWheel);
       for (const entry of [...tiles.values()]) removeTile(entry);
+      labelLayer.remove();
       ground.geometry.dispose();
       (ground.material as THREE.Material).dispose();
       plate.dispose();
       greenMaterial.dispose();
       waterMaterial.dispose();
+      roadMaterial.dispose();
       fillMaterial.dispose();
       outlineMaterial.dispose();
       windowTexture.dispose();
