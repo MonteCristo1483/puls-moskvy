@@ -419,7 +419,7 @@ function card(frame) {
     ${paletteRow}
     <div class="line">ступеней в кадре <b>${c.stepsSeen}</b> · контраст (крыши) ${fmt(c.minContrastDominant)}–${fmt(c.maxContrast)}:1 · контраст (среднее) ${fmt(c.minContrast)}:1 · ΔL* крыши ${fmt(c.minDelta, 1)} · ΔL* среднее ${fmt(c.minDeltaMean, 1)}</div>
     ${steps}
-    <div class="line">кислота <b>${fmt(c.acidShare)} %</b> · бумага ${fmt(c.paperShare, 1)} % · ink ${fmt(c.inkShare, 1)} % · фон ${c.background}</div>
+    <div class="line">кислота <b>${fmt(c.acidShare)} %</b> · бумага ${fmt(c.paperShare, 1)} % · ink ${fmt(c.inkShare, 1)} % · фон ${c.background} · контраст заливок к фону ${fmt(c.backgroundContrast)}:1</div>
   </figcaption>
 </figure>`;
 }
