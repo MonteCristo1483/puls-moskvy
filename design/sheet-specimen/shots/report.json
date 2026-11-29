@@ -1,0 +1,515 @@
+{
+  "url": "http://localhost:4312/",
+  "contrast": [
+    {
+      "name": "чернила на бумаге",
+      "fg": "#0b0b0c",
+      "bg": "#f5f5f2",
+      "ratio": 18.01
+    },
+    {
+      "name": "линия на бумаге",
+      "fg": "#2e2e30",
+      "bg": "#f5f5f2",
+      "ratio": 12.41
+    },
+    {
+      "name": "бумага на чернилах",
+      "fg": "#f5f5f2",
+      "bg": "#0b0b0c",
+      "ratio": 18.01
+    },
+    {
+      "name": "кислота на чернилах",
+      "fg": "#bfe21a",
+      "bg": "#0b0b0c",
+      "ratio": 13.22
+    },
+    {
+      "name": "чернила на кислоте",
+      "fg": "#0b0b0c",
+      "bg": "#bfe21a",
+      "ratio": 13.22
+    },
+    {
+      "name": "кислота на бумаге",
+      "fg": "#bfe21a",
+      "bg": "#f5f5f2",
+      "ratio": 1.36
+    },
+    {
+      "name": "danger на бумаге",
+      "fg": "#e21e28",
+      "bg": "#f5f5f2",
+      "ratio": 4.32
+    },
+    {
+      "name": "danger на чернилах",
+      "fg": "#e21e28",
+      "bg": "#0b0b0c",
+      "ratio": 4.17
+    }
+  ],
+  "shots": [
+    {
+      "name": "mobile-390x844-dpr2",
+      "width": 390,
+      "height": 844,
+      "deviceScaleFactor": 2,
+      "file": "shots/mobile-390x844-dpr2.png",
+      "external": [],
+      "failures": [],
+      "viewport": {
+        "w": 390,
+        "h": 844,
+        "dpr": 2
+      },
+      "tokens": {
+        "field": 20,
+        "ruler": 28,
+        "tickStep": 8,
+        "majorStep": 40
+      },
+      "frame": {
+        "x": 20,
+        "y": 20,
+        "w": 350,
+        "h": 804,
+        "right": 370,
+        "bottom": 824
+      },
+      "canvas": {
+        "x": 48,
+        "y": 48,
+        "w": 322,
+        "h": 776,
+        "right": 370,
+        "bottom": 824
+      },
+      "rulerX": {
+        "x": 20,
+        "y": 20,
+        "w": 350,
+        "h": 28,
+        "right": 370,
+        "bottom": 48
+      },
+      "rulerY": {
+        "x": 20,
+        "y": 20,
+        "w": 28,
+        "h": 804,
+        "right": 48,
+        "bottom": 824
+      },
+      "rulerLabels": {
+        "x": 4,
+        "y": 10
+      },
+      "plateHeights": [
+        26,
+        0,
+        26
+      ],
+      "stamp": {
+        "x": 48,
+        "y": 685,
+        "w": 322,
+        "h": 139,
+        "right": 370,
+        "bottom": 824
+      },
+      "blocks": {
+        "board": {
+          "x": 59,
+          "y": 152,
+          "w": 300,
+          "h": 160,
+          "right": 359,
+          "bottom": 312
+        },
+        "chart": {
+          "x": 48,
+          "y": 52,
+          "w": 120,
+          "h": 90,
+          "right": 168,
+          "bottom": 142
+        },
+        "donut": {
+          "x": 282,
+          "y": 348,
+          "w": 78,
+          "h": 84,
+          "right": 360,
+          "bottom": 432
+        },
+        "figures": {
+          "x": 48,
+          "y": 368,
+          "w": 139.4,
+          "h": 163,
+          "right": 187.4,
+          "bottom": 531
+        },
+        "c1": {
+          "x": 187.8,
+          "y": 72,
+          "w": 182.2,
+          "h": 47,
+          "right": 370,
+          "bottom": 119
+        },
+        "c2": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "c3": {
+          "x": 48,
+          "y": 318,
+          "w": 118.3,
+          "h": 26,
+          "right": 166.3,
+          "bottom": 344
+        },
+        "stamp": {
+          "x": 48,
+          "y": 685,
+          "w": 322,
+          "h": 139,
+          "right": 370,
+          "bottom": 824
+        },
+        "notes": {
+          "x": 48,
+          "y": 622,
+          "w": 300,
+          "h": 48,
+          "right": 348,
+          "bottom": 670
+        },
+        "edge": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "dim": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "right": 0,
+          "bottom": 0
+        },
+        "scalebar": {
+          "x": 48,
+          "y": 548,
+          "w": 168,
+          "h": 43,
+          "right": 216,
+          "bottom": 591
+        },
+        "chart2": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "right": 0,
+          "bottom": 0
+        }
+      },
+      "leaderEnds": [
+        {
+          "x": 239,
+          "y": 178,
+          "deg": 58,
+          "hits": [
+            "board"
+          ]
+        },
+        {
+          "x": 48,
+          "y": 0,
+          "deg": 0,
+          "hits": []
+        },
+        {
+          "x": 297,
+          "y": 359,
+          "deg": 12,
+          "hits": [
+            "donut"
+          ]
+        }
+      ],
+      "minFontSize": 12,
+      "smallTexts": [],
+      "fontSizes": [
+        12,
+        14,
+        16,
+        24,
+        52
+      ],
+      "overlaps": [],
+      "clipped": [],
+      "outsideCanvas": [],
+      "filterUsers": [],
+      "fontLoaded": true,
+      "usedFamilies": [
+        "\"Martian Mono\", ui-monospace, \"Cascadia Mono\", Consolas, monospace"
+      ],
+      "scroll": {
+        "width": 390,
+        "height": 844,
+        "clientW": 390,
+        "clientH": 844
+      },
+      "cssVars": {
+        "paper": "#f5f5f2",
+        "ink": "#0b0b0c",
+        "line": "#2e2e30",
+        "acid": "#bfe21a",
+        "danger": "#e21e28"
+      }
+    },
+    {
+      "name": "desktop-1280x720-dpr1",
+      "width": 1280,
+      "height": 720,
+      "deviceScaleFactor": 1,
+      "file": "shots/desktop-1280x720-dpr1.png",
+      "external": [],
+      "failures": [],
+      "viewport": {
+        "w": 1280,
+        "h": 720,
+        "dpr": 1
+      },
+      "tokens": {
+        "field": 32,
+        "ruler": 32,
+        "tickStep": 8,
+        "majorStep": 40
+      },
+      "frame": {
+        "x": 32,
+        "y": 32,
+        "w": 1216,
+        "h": 656,
+        "right": 1248,
+        "bottom": 688
+      },
+      "canvas": {
+        "x": 64,
+        "y": 64,
+        "w": 1184,
+        "h": 624,
+        "right": 1248,
+        "bottom": 688
+      },
+      "rulerX": {
+        "x": 32,
+        "y": 32,
+        "w": 1216,
+        "h": 32,
+        "right": 1248,
+        "bottom": 64
+      },
+      "rulerY": {
+        "x": 32,
+        "y": 32,
+        "w": 32,
+        "h": 656,
+        "right": 64,
+        "bottom": 688
+      },
+      "rulerLabels": {
+        "x": 15,
+        "y": 8
+      },
+      "plateHeights": [
+        28,
+        28,
+        28
+      ],
+      "stamp": {
+        "x": 980,
+        "y": 549,
+        "w": 268,
+        "h": 139,
+        "right": 1248,
+        "bottom": 688
+      },
+      "blocks": {
+        "board": {
+          "x": 386,
+          "y": 174,
+          "w": 540,
+          "h": 280,
+          "right": 926,
+          "bottom": 454
+        },
+        "chart": {
+          "x": 112,
+          "y": 88,
+          "w": 180,
+          "h": 116,
+          "right": 292,
+          "bottom": 204
+        },
+        "donut": {
+          "x": 1016,
+          "y": 300,
+          "w": 120,
+          "h": 116,
+          "right": 1136,
+          "bottom": 416
+        },
+        "figures": {
+          "x": 65.8,
+          "y": 269,
+          "w": 310.5,
+          "h": 304,
+          "right": 376.3,
+          "bottom": 573
+        },
+        "c1": {
+          "x": 805.8,
+          "y": 124,
+          "w": 182.2,
+          "h": 49,
+          "right": 988,
+          "bottom": 173
+        },
+        "c2": {
+          "x": 300,
+          "y": 120,
+          "w": 173,
+          "h": 28,
+          "right": 473,
+          "bottom": 148
+        },
+        "c3": {
+          "x": 1016,
+          "y": 216,
+          "w": 118.3,
+          "h": 28,
+          "right": 1134.3,
+          "bottom": 244
+        },
+        "stamp": {
+          "x": 980,
+          "y": 549,
+          "w": 268,
+          "h": 139,
+          "right": 1248,
+          "bottom": 688
+        },
+        "notes": {
+          "x": 64,
+          "y": 640,
+          "w": 300,
+          "h": 48,
+          "right": 364,
+          "bottom": 688
+        },
+        "edge": {
+          "x": 1236,
+          "y": 245.8,
+          "w": 12,
+          "h": 272.2,
+          "right": 1248,
+          "bottom": 518
+        },
+        "dim": {
+          "x": 14,
+          "y": 180,
+          "w": 1,
+          "h": 200,
+          "right": 15,
+          "bottom": 380
+        },
+        "scalebar": {
+          "x": 494,
+          "y": 645,
+          "w": 168,
+          "h": 43,
+          "right": 662,
+          "bottom": 688
+        },
+        "chart2": {
+          "x": 1008,
+          "y": 104,
+          "w": 120,
+          "h": 98,
+          "right": 1128,
+          "bottom": 202
+        }
+      },
+      "leaderEnds": [
+        {
+          "x": 761,
+          "y": 236,
+          "deg": 118,
+          "hits": [
+            "board"
+          ]
+        },
+        {
+          "x": 226,
+          "y": 164,
+          "deg": 158,
+          "hits": [
+            "chart"
+          ]
+        },
+        {
+          "x": 1033,
+          "y": 341,
+          "deg": 80,
+          "hits": [
+            "donut"
+          ]
+        }
+      ],
+      "minFontSize": 12,
+      "smallTexts": [],
+      "fontSizes": [
+        12,
+        14,
+        18,
+        44,
+        88
+      ],
+      "overlaps": [],
+      "clipped": [],
+      "outsideCanvas": [],
+      "filterUsers": [],
+      "fontLoaded": true,
+      "usedFamilies": [
+        "\"Martian Mono\", ui-monospace, \"Cascadia Mono\", Consolas, monospace"
+      ],
+      "scroll": {
+        "width": 1280,
+        "height": 720,
+        "clientW": 1280,
+        "clientH": 720
+      },
+      "cssVars": {
+        "paper": "#f5f5f2",
+        "ink": "#0b0b0c",
+        "line": "#2e2e30",
+        "acid": "#bfe21a",
+        "danger": "#e21e28"
+      }
+    }
+  ]
+}
