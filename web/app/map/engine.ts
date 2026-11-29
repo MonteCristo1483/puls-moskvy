@@ -19,6 +19,7 @@ import type { GCollection, GFeature } from "./geometry";
 import { contourLayerSpec, inkLayerSpec } from "./ink";
 import { DEFAULT_COLOR_STOPS, MAP_LIGHT, MAP_THEMES } from "./palette";
 import type { ColorStops, Palette } from "./palette";
+import { mountSilhouette } from "./silhouette";
 import { BONUS_KEYS, BONUS_TO_LAYER, OVERLAYS_SOURCE, PENALTY_LABELS, PENALTY_TO_KIND, POI_LABELS, POI_LABEL_LAYER, POI_LABEL_SOURCE, POI_LAYER_DEFS, POI_NEAR_DISTRICTS, POI_PIXEL_RATIO, POI_TO_BONUS, POI_TO_ICON, REDZONE_FILL_MIN_ZOOM, REDZONE_LINE_LAYERS, REDZONE_MIN_ZOOM, makePoiIconImage, makePoiLabelImage, makeRedPinEl, poiIconExpression, poiIconName, poiLabelImageName, poiLayers } from "./poi";
 import type { PoiPlateStyle, PoiProps, RedzoneProps } from "./poi";
 import { BASEMAP_URL, BUILDINGS_URL, INDEX_URL, MANIFEST_URL, OVERLAYS_URL, ROUTES_URL, fetchGzipJson, fetchPmtilesTile, getPmtilesProtocol, pmtilesRamCache } from "./tiles";
@@ -45,6 +46,11 @@ export type MapSkinV2 = {
    * `buildings-contour` с z12,5 и толстая линия `buildings-ink` с z16.
    */
   ink: boolean;
+  /**
+   * P3.3b: силуэтный контур поверх объёма (см. `map/silhouette.ts`) —
+   * canvas-оверлей с кромкой крыши, только с z16. В v1 не подключается.
+   */
+  silhouette: boolean;
   /** Стройки — плоская линия 1 px без blur и свечения. */
   flatRedzones: boolean;
   /**
@@ -155,6 +161,8 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
   let map: maplibregl.Map | null = null;
   let basemapDecorTimer: number | null = null;
   let tilePrefetchTimer: number | null = null;
+  // P3.3b: снятие canvas-силуэта (v2). В v1 остаётся null — оверлея нет.
+  let silhouetteUnmount: (() => void) | null = null;
   // P3.2: единственные точки, где конфиг подменяет тему. Без новых параметров
   // (v1) обе функции возвращают ровно MAP_THEMES[theme] / MAP_LIGHT[theme].
   const paletteFor = (t: Theme): Palette => paletteOverride ?? MAP_THEMES[t];
@@ -1077,6 +1085,10 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
     }
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
+
+    // P3.3b: силуэт-контур поверх объёма — отдельный canvas над картой.
+    // Только v2 (`skin.silhouette`); в v1 модуль не вызывается.
+    if (skin?.silhouette) silhouetteUnmount = mountSilhouette(map);
 
     // Подписи улиц/воды: DOM-маркеры (без глиф-PBF). Пересобираем после
     // движения карты: за время анимации маркеры едут вместе с точкой.
@@ -2857,6 +2869,8 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
     }
     // Отменяем фоновые догрузки: они проверяют токен перед каждым тайлом.
     tilePrefetchToken++;
+    silhouetteUnmount?.();
+    silhouetteUnmount = null;
     map?.remove();
     map = null;
   };
