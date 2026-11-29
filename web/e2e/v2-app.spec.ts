@@ -108,12 +108,25 @@ async function acidShare(page: Page, png: Buffer): Promise<number> {
 }
 
 test.describe("v2 · первый экран (app)", () => {
-  test("1. /v2/app/ отдаётся, чром и размеры A на месте", async ({ page }) => {
+  test("1. /v2/app/ отдаётся, чром и размеры A на месте", async ({ page, baseURL }) => {
     test.setTimeout(180_000);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(String(error)));
     page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
+      if (message.type() !== "error") return;
+      const text = message.text();
+      const url = message.location().url ?? "";
+      // Чужой хост (погода Open-Meteo) может ответить 503 — это внешняя
+      // зависимость, и браузер пишет такую ошибку сам, без участия нашего кода.
+      // Свои ресурсы (включая 500/503 от нашего сервера) и любые JS-исключения
+      // по-прежнему валят тест: смысл проверки «нет ошибок нашей страницы»
+      // сохранён, ослаблено только внешнее.
+      const foreignResource =
+        text.startsWith("Failed to load resource") &&
+        url !== "" &&
+        !url.startsWith(baseURL ?? "\u0000");
+      if (foreignResource) return;
+      errors.push(url ? `${text} [${url}]` : text);
     });
 
     await page.setViewportSize({ width: 390, height: 844 });
