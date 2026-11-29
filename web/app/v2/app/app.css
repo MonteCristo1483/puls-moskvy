@@ -722,11 +722,211 @@ body:has(.v2app) {
   font: 400 12px/1.4 var(--v2-mono);
 }
 
+/* --- 11. Бумажный лист (?sheet=marks|full) — только DOM ------------------- */
+/*
+   Слой стоит над канвасом и целиком прозрачен для указателя: карта тянется,
+   клики уходят в canvas карты, `elementFromPoint` в центре кадра отдаёт его же.
+   Плашки «A»/«B» и масштаб — не кнопки, поэтому `pointer-events: auto` им не
+   выдаётся: перехватывать клики нечему.
+
+   `marks` — марки в 12 px от кромки области карты, больше ничего.
+   `full` — марки у самой кромки листа, в поле 12 px; само поле — фон сцены,
+   а канвас ужимается на поле с каждой стороны (см. ниже).
+*/
+
+.v2app-paper {
+  --v2-sheet-ink: #0b0b0c;
+  --v2-sheet-frame: #2e2e30;
+  --v2-sheet-paper: #f5f5f2;
+
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.v2app-paper--marks {
+  --v2-sheet-crop-inset: 12px;
+}
+
+.v2app-paper--full {
+  --v2-sheet-crop-inset: 2px;
+}
+
+/* Кроп-марка: 20×20, две перпендикулярные линии по 1 px. */
+.v2app-paper__crop {
+  position: absolute;
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.v2app-paper__crop--tl {
+  top: var(--v2-sheet-crop-inset);
+  left: var(--v2-sheet-crop-inset);
+}
+
+.v2app-paper__crop--tr {
+  top: var(--v2-sheet-crop-inset);
+  right: var(--v2-sheet-crop-inset);
+}
+
+.v2app-paper__crop--bl {
+  bottom: var(--v2-sheet-crop-inset);
+  left: var(--v2-sheet-crop-inset);
+}
+
+.v2app-paper__crop--br {
+  bottom: var(--v2-sheet-crop-inset);
+  right: var(--v2-sheet-crop-inset);
+}
+
+.v2app-paper__arm {
+  position: absolute;
+  display: block;
+  background: var(--v2-sheet-ink);
+}
+
+.v2app-paper__arm--h {
+  width: 20px;
+  height: 1px;
+}
+
+.v2app-paper__arm--v {
+  width: 1px;
+  height: 20px;
+}
+
+.v2app-paper__crop--tl .v2app-paper__arm {
+  top: 0;
+  left: 0;
+}
+
+.v2app-paper__crop--tr .v2app-paper__arm {
+  top: 0;
+  right: 0;
+}
+
+.v2app-paper__crop--bl .v2app-paper__arm {
+  bottom: 0;
+  left: 0;
+}
+
+.v2app-paper__crop--br .v2app-paper__arm {
+  bottom: 0;
+  right: 0;
+}
+
+/* full: поле бумаги — фон сцены, канвас — на поле с каждой стороны. */
+.v2app-stage[data-sheet-mode="full"] {
+  background: var(--v2-sheet-paper);
+}
+
+.v2app-stage[data-sheet-mode="full"] > .v2app-canvas {
+  inset: 12px;
+}
+
+/* Рамка 1 px по кромке области карты (поле остаётся бумагой). */
+.v2app-paper__frame {
+  position: absolute;
+  inset: 12px;
+  border: 1px solid var(--v2-sheet-frame);
+}
+
+/* Линейки по верхней и левой кромке: штрих 1 px каждые 48 px, подпись
+   кеглем 12 px — на каждый третий штрих. */
+.v2app-paper__ruler {
+  position: absolute;
+}
+
+.v2app-paper__ruler--top {
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 12px;
+}
+
+.v2app-paper__ruler--left {
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 12px;
+}
+
+.v2app-paper__tick {
+  position: absolute;
+  display: block;
+  background: var(--v2-sheet-ink);
+}
+
+.v2app-paper__ruler--top .v2app-paper__tick {
+  top: 12px;
+  width: 1px;
+  height: 6px;
+}
+
+.v2app-paper__ruler--left .v2app-paper__tick {
+  left: 12px;
+  width: 6px;
+  height: 1px;
+}
+
+.v2app-paper__tick-label {
+  position: absolute;
+  top: 0;
+  color: var(--v2-sheet-ink);
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.v2app-paper__ruler--left .v2app-paper__tick-label {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  left: 0;
+  width: 12px;
+}
+
+/* Плашки: метки «A»/«B» в двух углах и масштаб внизу слева над доком. */
+.v2app-paper__tag,
+.v2app-paper__scale {
+  position: absolute;
+  background: var(--v2-sheet-paper);
+  border: 1px solid var(--v2-sheet-ink);
+  color: var(--v2-sheet-ink);
+  font: 400 12px/1 var(--v2-mono);
+  white-space: nowrap;
+}
+
+.v2app-paper__tag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+
+.v2app-paper__tag--a {
+  top: 20px;
+  left: 20px;
+}
+
+.v2app-paper__tag--b {
+  right: 20px;
+  bottom: 20px;
+}
+
+.v2app-paper__scale {
+  left: 20px;
+  bottom: 20px;
+  padding: 4px 6px;
+  line-height: 1.2;
+}
+
 /* ============================================================================
    Десктоп 1440×900: поиск и легенда — в рельсе 320 слева, карточка 400
    справа, таймлайн по низу.
    ========================================================================== */
-
 @media (min-width: 768px) {
   .v2app-search {
     left: 12px;
@@ -831,5 +1031,11 @@ body:has(.v2app) {
 
   .v2app-dock {
     justify-content: space-between;
+  }
+
+  /* Метка «A» в поле листа на десктопе уходит под поиск (рельс 44 px в
+     левом верхнем углу): ставим её между поиском и легендой. */
+  .v2app-paper__tag--a {
+    top: 68px;
   }
 }

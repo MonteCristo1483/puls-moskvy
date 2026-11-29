@@ -20,6 +20,7 @@ import LayersV2 from "./layers-v2";
 import { V2_PALETTE } from "./palette-v2";
 import SearchV2 from "./search-v2";
 import { useV2Session } from "./session";
+import SheetOverlay, { useSheetMode } from "./sheet-v2";
 import TimelineV2 from "./timeline-v2";
 
 /** Легенда — те же HEX, что в палитре карты (не «похожие на глаз»). */
@@ -39,6 +40,10 @@ export default function AppScreen() {
   const session = useV2Session();
   const selected = session.selected;
   const sheetOpen = selected !== null;
+  // P3.4: бумажный лист — вариант кадра за `?sheet=marks|full`. По умолчанию
+  // `off`: `SheetOverlay` не рендерится вовсе (0 элементов), а сцена не меняет
+  // ни размеров, ни фона.
+  const sheetMode = useSheetMode();
 
   return (
     <div className="v2app" data-v2="app">
@@ -49,7 +54,11 @@ export default function AppScreen() {
         <span className="v2app-meta">MODEL-02 · 28.11.2026</span>
       </header>
 
-      <main className="v2app-stage" aria-label="Карта Москвы — первый экран v2">
+      <main
+        className="v2app-stage"
+        data-sheet-mode={sheetMode}
+        aria-label="Карта Москвы — первый экран v2"
+      >
         <div ref={session.containerRef} className="v2app-canvas" data-v2-map="1" />
 
         <SearchV2
@@ -85,6 +94,10 @@ export default function AppScreen() {
           theme="light"
           minutes={session.clockMinutes}
         />
+
+        {/* P3.4: бумажный лист/рамка/кроп-марки/линейки — только DOM, поверх
+            канваса и целиком прозрачен для указателя. */}
+        <SheetOverlay mode={sheetMode} />
 
         <section
           id="building-sheet"
