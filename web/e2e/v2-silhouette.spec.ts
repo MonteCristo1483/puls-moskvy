@@ -6,19 +6,25 @@ import {
   SILHOUETTE_CAP_Z16,
   SILHOUETTE_CAP_Z17,
   SILHOUETTE_COLOR,
+  SILHOUETTE_FULL_ZOOM,
   SILHOUETTE_MIN_HEIGHT_M,
   SILHOUETTE_MIN_ZOOM,
   SILHOUETTE_QUERY_INTERVAL_MS,
   SILHOUETTE_WIDTH_CSS_PX,
+  silhouetteAlphaForZoom,
   silhouetteCapForZoom,
 } from "../app/map/silhouette";
+import { inkOpacityExpression, inkOpacityForZoom } from "../app/map/ink";
 import { V2_SKIN } from "../app/v2/app/skin-v2";
 
 // ── Приёмка P3.3b «Пульс Москвы» · силуэтный контур ─────────────────────────
 //
 // 1. z16,5: canvas-силуэт нарисован, «чернильных» пикселей > 0, силуэтов ≤150;
-//    точная проекция движка (не формула), DPR-масштаб, 2 CSS px, #1A1917;
-// 2. ниже z16 (15,9 и 15): canvas пуст, пикселей 0, силуэтов 0;
+//    точная проекция движка (не формула), DPR-масштаб, 2 CSS px, #1A1917,
+//    альфа 1 (конец рампы);
+// 2. ниже z14,5 (14,4 и 14): canvas пуст, пикселей 0, силуэтов 0;
+// 2b. плавный ввод 2D→3D: z15,0 — силуэт есть и его альфа 0,3–0,7, z16 — 1;
+//    ink-линия той же рампой (14,5 → 0, 16 → 1); порог «ниже 14,5 нет» — прежний;
 // 3. z17,5: силуэты есть и их ≤60;
 // 4. оверлей не перехватывает клики: elementFromPoint в центре — canvas карты;
 // 5. в v1 canvas-силуэта нет вовсе (ни на одном зуме), stats не публикуются;
@@ -49,6 +55,7 @@ type MapWin = {
     zoom: number;
     candidates: number;
     silhouettes: number;
+    alpha: number;
     exactProjection: boolean;
     drawMs: number;
     queryMs: number;
@@ -135,6 +142,7 @@ type SilhouetteInfo = {
   layers: { ink: boolean; contour: boolean };
   contourMaxZoom: number | undefined;
   inkOpacity: unknown;
+  inkRendered: number;
   contourRendered: number;
 };
 
@@ -146,10 +154,13 @@ async function silhouetteInfo(page: Page): Promise<SilhouetteInfo> {
       ink: Boolean(map?.getLayer("buildings-ink")),
       contour: Boolean(map?.getLayer("buildings-contour")),
     };
-    // P3.3b: с z16 GL-контуры не рисуются (contour — maxzoom 16, ink —
-    // opacity 0), их заменяет canvas-силуэт.
+    // P3.6d: с z16 базовый контур снят (maxzoom 16), у ink-линии — плавная
+    // рампа непрозрачности; canvas-силуэт рисует кромку крыши.
     const contourMaxZoom = map?.getLayer("buildings-contour")?.maxzoom;
     const inkOpacity = map?.getPaintProperty("buildings-ink", "line-opacity");
+    const inkRendered = map
+      ? map.queryRenderedFeatures({ layers: ["buildings-ink"] }).length
+      : -1;
     const contourRendered = map
       ? map.queryRenderedFeatures({ layers: ["buildings-contour"] }).length
       : -1;
@@ -164,6 +175,7 @@ async function silhouetteInfo(page: Page): Promise<SilhouetteInfo> {
         layers,
         contourMaxZoom,
         inkOpacity,
+        inkRendered,
         contourRendered,
       };
     }
@@ -228,6 +240,7 @@ async function silhouetteInfo(page: Page): Promise<SilhouetteInfo> {
       layers,
       contourMaxZoom,
       inkOpacity,
+      inkRendered,
       contourRendered,
     };
   }, SILHOUETTE_ATTR);
@@ -305,25 +318,32 @@ test.describe("силуэт на z16", () => {
     expect(info.dataset.silhouettes, "dataset сообщает число силуэтов").toBe(
       String(info.stats?.silhouettes),
     );
-    // Чернильные GL-слои v2 остаются в стиле, но с z16 не рисуются:
-    // контур выключен maxzoom, у ink-линии нулевая непрозрачность.
+    // P3.6d: с z16 базовый контур снят (maxzoom 16), а ink-линия, наоборот,
+    // проявилась полностью: 3D-язык — объём с чёрными кромками.
     expect(info.layers.ink, "buildings-ink в v2 остаётся").toBe(true);
     expect(info.layers.contour, "buildings-contour в v2 остаётся").toBe(true);
     console.log(
-      `[silhouette] с z16: contour maxzoom ${info.contourMaxZoom}, ` +
-        `ink opacity ${String(info.inkOpacity)}, contour фич ${info.contourRendered}`,
+      `[silhouette] z16,5: contour maxzoom ${info.contourMaxZoom}, ` +
+        `ink opacity ${JSON.stringify(info.inkOpacity)}, ink фич ${info.inkRendered}, ` +
+        `contour фич ${info.contourRendered}, альфа ${info.stats?.alpha}`,
     );
     expect(info.contourMaxZoom, "buildings-contour выключен с z16").toBe(16);
-    expect(Number(info.inkOpacity), "footprint-линия ink невидима").toBe(0);
-    expect(info.contourRendered, "двойного контура на z16,5 нет").toBe(0);
+    expect(
+      JSON.stringify(info.inkOpacity),
+      "line-opacity ink — плавная рампа 14,5→16",
+    ).toBe(JSON.stringify(inkOpacityExpression()));
+    expect(info.inkRendered, "чернильная линия на z16,5 рисуется").toBeGreaterThan(0);
+    expect(info.contourRendered, "базового контура на z16,5 нет").toBe(0);
+    expect(info.stats?.alpha, "альфа силуэта на z16,5 — полная").toBe(1);
+    expect(Number(info.dataset.alpha), "dataset сообщает альфу").toBe(1);
   });
 
-  test("2. ниже z16: canvas пуст — 0 пикселей и 0 силуэтов", async ({ page }) => {
+  test("2. ниже z14,5: canvas пуст — 0 пикселей и 0 силуэтов", async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto("v2/app/");
     await waitForMap(page);
 
-    for (const zoom of [15.9, 15]) {
+    for (const zoom of [14.4, 14]) {
       await setView(page, zoom);
       await waitForZoomStats(page, zoom, 0);
       const info = await silhouetteInfo(page);
@@ -331,13 +351,54 @@ test.describe("силуэт на z16", () => {
         `[silhouette] z${zoom}: силуэтов ${info.stats?.silhouettes}, ` +
           `непрозрачных пикселей ${info.pixels.opaque}, кандидатов ${info.stats?.candidates}`,
       );
-      expect(info.exists, "canvas существует и ниже z16").toBe(true);
+      expect(info.exists, "canvas существует и ниже z14,5").toBe(true);
       expect(info.stats?.silhouettes, `силуэтов на z${zoom}`).toBe(0);
       expect(info.stats?.candidates, `кандидатов на z${zoom}`).toBe(0);
+      expect(info.stats?.alpha, `альфа на z${zoom}`).toBe(0);
       expect(info.pixels.opaque, `непрозрачных пикселей на z${zoom}`).toBe(0);
-      // Ниже z16 работает GL-контур: его работу силуэт не забирает.
+      // Ниже z14,5 работает GL-контур: его работу силуэт не забирает.
       expect(info.contourRendered, `GL-контур на z${zoom}`).toBeGreaterThan(0);
     }
+  });
+
+  test("2b. плавный ввод: z15,0 — альфа 0,3–0,7, z16 — 1; ink та же рампа", async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    await page.goto("v2/app/");
+    await waitForMap(page);
+
+    await setView(page, 15);
+    await waitForSilhouettes(page, 1);
+    const mid = await silhouetteInfo(page);
+    const alphaMid = mid.stats?.alpha ?? -1;
+    console.log(
+      `[silhouette] z15,0: силуэтов ${mid.stats?.silhouettes}, альфа ${alphaMid} ` +
+        `(dataset ${mid.dataset.alpha}), пикселей ${mid.pixels.opaque}`,
+    );
+    expect(mid.stats?.silhouettes, "силуэт на z15,0 есть").toBeGreaterThan(0);
+    expect(mid.pixels.opaque, "пиксели силуэта на z15,0 есть").toBeGreaterThan(0);
+    // Рампа 14,5→16: на z15,0 это ровно треть — не скачок, но и не полная.
+    expect(alphaMid, "альфа на z15,0 — середина рампы").toBeGreaterThanOrEqual(0.3);
+    expect(alphaMid, "альфа на z15,0 меньше полной").toBeLessThanOrEqual(0.7);
+    expect(Number(mid.dataset.alpha), "dataset альфы = stats").toBeCloseTo(alphaMid, 2);
+
+    // ink-линия идёт той же рампой (значения из модуля стиля).
+    expect(inkOpacityForZoom(14.5), "ink на z14,5").toBe(0);
+    expect(inkOpacityForZoom(15), "ink на z15,0 — частично").toBeGreaterThan(0);
+    expect(inkOpacityForZoom(15), "ink на z15,0 меньше полной").toBeLessThan(1);
+    expect(inkOpacityForZoom(16), "ink на z16 — полная").toBe(1);
+
+    await setView(page, 16);
+    await waitForSilhouettes(page, 1);
+    const full = await silhouetteInfo(page);
+    console.log(
+      `[silhouette] z16: силуэтов ${full.stats?.silhouettes}, альфа ${full.stats?.alpha}, ` +
+        `ink фич ${full.inkRendered}`,
+    );
+    expect(full.stats?.alpha, "альфа на z16 — полная").toBe(1);
+    expect(Number(full.dataset.alpha), "dataset альфы на z16").toBe(1);
+    expect(full.inkRendered, "ink-линия на z16 рисуется").toBeGreaterThan(0);
   });
 
   test("3. z17,5: силуэты есть и их ≤60", async ({ page }) => {
@@ -430,24 +491,34 @@ test.describe("v1 без силуэта", () => {
 });
 
 // --- 3. Связка модуля с заданием ------------------------------------------
-test("6. связка: флаг v2, капы, цвет/толщина/порог высоты", () => {
+test("6. связка: флаг v2, капы, альфа-рампа, цвет/толщина/порог высоты", () => {
   expect(V2_SKIN.silhouette, "силуэт включён в v2").toBe(true);
   expect(V2_SKIN.ink, "чернильные контуры v2 остаются").toBe(true);
-  expect(SILHOUETTE_MIN_ZOOM, "порог силуэта").toBe(16);
-  expect(SILHOUETTE_CAP_Z16, "кап z16–17").toBe(150);
+  expect(SILHOUETTE_MIN_ZOOM, "порог силуэта").toBe(14.5);
+  expect(SILHOUETTE_FULL_ZOOM, "конец рампы альфы").toBe(16);
+  expect(SILHOUETTE_CAP_Z16, "кап z14,5–17").toBe(150);
   expect(SILHOUETTE_CAP_Z17, "кап выше z17").toBe(60);
   expect(SILHOUETTE_WIDTH_CSS_PX, "толщина силуэта").toBe(2);
   expect(SILHOUETTE_COLOR.toUpperCase(), "цвет силуэта").toBe("#1A1917");
   expect(SILHOUETTE_MIN_HEIGHT_M, "порог высоты дома").toBe(12);
   expect(SILHOUETTE_QUERY_INTERVAL_MS, "интервал обновления данных").toBeGreaterThan(0);
-  expect(silhouetteCapForZoom(15.99), "кап ниже z16").toBe(0);
+  expect(silhouetteCapForZoom(14.49), "кап ниже z14,5").toBe(0);
+  expect(silhouetteCapForZoom(14.5), "кап ровно z14,5").toBe(150);
+  expect(silhouetteCapForZoom(15.35), "кап на стартовом кадре z15,35").toBe(150);
   expect(silhouetteCapForZoom(16), "кап ровно z16").toBe(150);
   expect(silhouetteCapForZoom(17), "кап на z17").toBe(150);
   expect(silhouetteCapForZoom(17.01), "кап сразу выше z17").toBe(60);
   expect(silhouetteCapForZoom(18), "кап на z18").toBe(60);
+  // Плавность: альфа 0 на z14,5 → 1 на z16, дальше не растёт.
+  expect(silhouetteAlphaForZoom(14.5), "альфа на z14,5").toBe(0);
+  expect(silhouetteAlphaForZoom(15), "альфа на z15,0 — середина").toBeGreaterThanOrEqual(0.3);
+  expect(silhouetteAlphaForZoom(15), "альфа на z15,0 — середина").toBeLessThanOrEqual(0.7);
+  expect(silhouetteAlphaForZoom(16), "альфа на z16 — полная").toBe(1);
+  expect(silhouetteAlphaForZoom(17.5), "выше z16 альфа не растёт").toBe(1);
   expect(SILHOUETTE_ATTR, "атрибут canvas").toBe("data-v2-silhouette");
   console.log(
     `[silhouette] связка: флаг ${V2_SKIN.silhouette}, капы ${SILHOUETTE_CAP_Z16}/${SILHOUETTE_CAP_Z17}, ` +
+      `рампа ${SILHOUETTE_MIN_ZOOM}→${SILHOUETTE_FULL_ZOOM}, ` +
       `цвет ${SILHOUETTE_COLOR}, ${SILHOUETTE_WIDTH_CSS_PX} px, порог ${SILHOUETTE_MIN_HEIGHT_M} м`,
   );
 });

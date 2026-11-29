@@ -65,7 +65,9 @@ export default function AppScreen() {
       <div className="v2app-hazard" data-v2-hazard="1" aria-hidden="true" />
 
       <header className="v2app-bar" data-v2-bar="1">
-        <span className="v2app-brand">ПУЛЬС МОСКВЫ</span>
+        {/* P3.6d: под ?perf=1 место в полосе важнее бренда — HUD с числами
+            раньше обрезался справа; вне флага полоса прежняя. */}
+        <span className="v2app-brand">{perf ? "ПУЛЬС" : "ПУЛЬС МОСКВЫ"}</span>
         {perf ? (
           <PerfHudV2 />
         ) : (

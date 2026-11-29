@@ -40,8 +40,8 @@ const EXPECT = {
   water: "#9FBCC8",
   green: "#DCE3CE",
   wood: "#CFD9C2",
-  wall: "#E2E0D7",
-  roof: "#F1EEE5",
+  wall: "#D8D6CC",
+  roof: "#F6F3EA",
   acid: "#BFE21A",
   acidRoof: "#D4EF4E",
   ink: "#0B0B0C",
@@ -150,6 +150,26 @@ async function hideWeather(page: Page): Promise<boolean> {
   await expect(page.locator("[data-v2-layers-panel]")).toHaveCount(0);
   await page.waitForTimeout(1200);
   return toggled;
+}
+
+/**
+ * P3.6d: 2D→3D вводится плавно — на стартовом кадре уже видны ink-линия и
+ * canvas-силуэт (альфа рампы ≈0,57). Тест 4 меряет ПЛОСКУЮ КРАСКУ
+ * fill-extrusion (±6 к тону стены), а не линии поверх неё: до блока ink ниже
+ * z16 не рисовался вовсе, поэтому возвращаем кадру то же состояние — снимаем
+ * оверлеи, не трогая ни одного порога.
+ */
+async function hideInkOverlays(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.querySelector("canvas[data-v2-silhouette]")?.remove();
+    const map = (window as unknown as MapWin).__map as
+      | (NonNullable<MapWin["__map"]> & {
+          setPaintProperty?: (layer: string, prop: string, value: unknown) => void;
+        })
+      | undefined;
+    map?.setPaintProperty?.("buildings-ink", "line-opacity", 0);
+  });
+  await page.waitForTimeout(400);
 }
 
 // --- Дамп стиля: та же нормализация, что при снятии фикстуры. --------------
@@ -309,7 +329,7 @@ async function measureFrame(page: Page): Promise<Record<RoleName, FrameSample>> 
       }
     }
 
-    const WALL = [0xe2, 0xe0, 0xd7];
+    const WALL = [0xd8, 0xd6, 0xcc];
     const stats = (list: [number, number, number][], wall = false) => {
       if (!list.length) {
         return {
@@ -561,11 +581,12 @@ test.describe("пиксели кадра /v2/app", () => {
     }
   });
 
-  test("4. стены домов — ±6 к #E2E0D7 и плоские (одна краска)", async ({ page }) => {
+  test("4. стены домов — ±6 к #D8D6CC и плоские (одна краска)", async ({ page }) => {
     test.setTimeout(300_000);
     await page.goto("v2/app/");
     await waitForMap(page);
     await hideWeather(page);
+    await hideInkOverlays(page);
 
     const frame = await measureFrame(page);
     const walls = frame.building;

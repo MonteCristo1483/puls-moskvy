@@ -5,11 +5,15 @@ import { gzipSync } from "node:zlib";
 import {
   CONTOUR_COLOR,
   CONTOUR_LAYER_ID,
+  CONTOUR_MAX_ZOOM,
   CONTOUR_MIN_ZOOM,
   INK_COLOR,
+  INK_FADE_FULL_ZOOM,
   INK_MIN_HEIGHT_M,
   INK_MIN_ZOOM,
   INK_WIDTH_PX,
+  inkOpacityExpression,
+  inkOpacityForZoom,
 } from "../app/map/ink";
 import { V2_PALETTE, V2_PAPER } from "../app/v2/app/palette-v2";
 import { V2_SKIN } from "../app/v2/app/skin-v2";
@@ -19,10 +23,12 @@ import { V2_SKIN } from "../app/v2/app/skin-v2";
 // Всё числом, а не на глаз:
 //   1. v1 `/` не сдвинулся: дамп `getStyle().layers` против фикстуры, снятой с
 //      нетронутого HEAD, — 0 расхождений; слоёв контуров в v1 нет;
-//   2. слой `buildings-ink` в v2: minzoom 16, цвет #1A1917, ширина 1,5–2 px,
-//      без blur и скруглений; z16,5 — >0 и ≤150 контуров, z15,9 — 0, z17,5 — ≤60;
-//   3. базовый контур `buildings-contour` (fill-outline #2E2E30) с z12,5: на
-//      z14,9 и z15,9 фичи есть, на z12,4 — 0; первый экран больше не «белые пятна»;
+//   2. слой `buildings-ink` в v2: minzoom 14,5, цвет #1A1917, ширина 1,5–2 px,
+//      без blur и скруглений; z16,5 — >0 и ≤150 контуров, z17,5 — ≤60;
+//      непрозрачность — плавная рампа 14,5 → 0, 16 → 1 (2D→3D без скачка);
+//   3. базовый контур `buildings-contour` (fill-outline #2E2E30) с z12,5 до
+//      maxzoom 16: на z14,9 фичи есть, на z12,4 — 0; с z16 слой снят стилем;
+//      ink на z14,5–16 частично прозрачен, ниже z14,5 — 0 фич;
 //   4. стройки v2 — плоская краска: line-blur 0, ширина 1, цвет #E21E28,
 //      непрозрачность 1 (читаем getPaintProperty у всех line-слоёв redzones);
 //   5. маршруты и изохроны в кадре v2 — visibility: none; маршруты остаются
@@ -72,7 +78,7 @@ type MapWin = {
     getStyle: () => { layers: Record<string, unknown>[] };
     getPaintProperty: (layer: string, prop: string) => unknown;
     getLayoutProperty: (layer: string, prop: string) => unknown;
-    getLayer: (id: string) => { minzoom?: number } | undefined;
+    getLayer: (id: string) => { minzoom?: number; maxzoom?: number } | undefined;
     queryRenderedFeatures: (o?: unknown) => {
       layer: { id: string };
       properties?: Record<string, unknown>;
@@ -321,6 +327,7 @@ test.describe("чернильные контуры", () => {
         color: map.getPaintProperty("buildings-ink", "line-color"),
         width: map.getPaintProperty("buildings-ink", "line-width"),
         blur: map.getPaintProperty("buildings-ink", "line-blur"),
+        opacity: map.getPaintProperty("buildings-ink", "line-opacity"),
         cap: map.getLayoutProperty("buildings-ink", "line-cap"),
         join: map.getLayoutProperty("buildings-ink", "line-join"),
       };
@@ -329,7 +336,7 @@ test.describe("чернильные контуры", () => {
     console.log(
       `[ink] слой: minzoom ${paint.layer?.minzoom}, цвет ${paint.color}, ` +
         `ширина ${paint.width}, blur ${paint.blur ?? "нет"}, ` +
-        `cap ${paint.cap}, join ${paint.join}`,
+        `opacity ${JSON.stringify(paint.opacity)}, cap ${paint.cap}, join ${paint.join}`,
     );
 
     expect(paint.layer, "слой buildings-ink").not.toBeNull();
@@ -341,6 +348,11 @@ test.describe("чернильные контуры", () => {
     expect(paint.blur ?? 0, "blur у контура").toBe(0);
     expect(paint.cap, "концы линии без скруглений").toBe("butt");
     expect(paint.join, "стыки без скруглений").toBe("miter");
+    // P3.6d: непрозрачность — рампа 2D→3D, а не константа 0/1.
+    expect(
+      JSON.stringify(paint.opacity),
+      "line-opacity — плавная рампа 14,5→16",
+    ).toBe(JSON.stringify(inkOpacityExpression()));
 
     await setView(page, 16.5);
     const frame = await inkFrame(page);
@@ -352,7 +364,7 @@ test.describe("чернильные контуры", () => {
     expect(frame.rendered, "контуров на z16,5 не больше 150").toBeLessThanOrEqual(150);
   });
 
-  test("3. ниже z16: ink 0, а базовый контур работает с z12,5 (z14,9 > 0, z12,4 = 0)", async ({
+  test("3. плавный ввод: ниже z14,5 ink 0; z14,5–16 частично прозрачен, контур с z12,5", async ({
     page,
   }) => {
     test.setTimeout(240_000);
@@ -372,12 +384,13 @@ test.describe("чернильные контуры", () => {
       };
     });
     console.log(
-      `[ink] базовый контур: minzoom ${contour.layer?.minzoom}, ` +
+      `[ink] базовый контур: minzoom ${contour.layer?.minzoom}, maxzoom ${contour.layer?.maxzoom}, ` +
         `outline ${contour.outline}, fill ${contour.fill}, ` +
         `opacity ${contour.opacity}, antialias ${contour.antialias}`,
     );
     expect(contour.layer, "слой buildings-contour").not.toBeNull();
     expect(contour.layer?.minzoom, "minzoom базового контура").toBe(12.5);
+    expect(contour.layer?.maxzoom, "maxzoom базового контура").toBe(CONTOUR_MAX_ZOOM);
     expect(String(contour.outline).toUpperCase(), "цвет контура").toBe(
       "#2E2E30",
     );
@@ -388,7 +401,8 @@ test.describe("чернильные контуры", () => {
     expect(contour.opacity, "непрозрачность заливки").toBe(1);
     expect(contour.antialias, "контур включён (antialias)").toBe(true);
 
-    // Ниже z16 у ink контуров нет, а базовый контур обязан быть.
+    // P3.6d: ink-линия вводится плавно — фичи есть с z14,5, но непрозрачность
+    // на этих зумах меньше 1; базовый контур при этом работает как раньше.
     for (const zoom of [15.9, 15, 14.9]) {
       await setView(page, zoom);
       const ink = await inkFrame(page);
@@ -398,10 +412,37 @@ test.describe("чернильные контуры", () => {
             layers: ["buildings-contour"],
           }).length ?? -1,
       );
-      console.log(`[ink] z${zoom}: buildings-ink ${ink.rendered}, контур ${base}`);
-      expect(ink.rendered, `чернильные контуры на z${zoom}`).toBe(0);
+      console.log(
+        `[ink] z${zoom}: buildings-ink ${ink.rendered}, рампа ${inkOpacityForZoom(zoom).toFixed(2)}, ` +
+          `контур ${base}`,
+      );
+      expect(ink.rendered, `чернильные контуры на z${zoom} есть`).toBeGreaterThan(0);
+      expect(inkOpacityForZoom(zoom), `непрозрачность ink на z${zoom} > 0`).toBeGreaterThan(0);
+      expect(inkOpacityForZoom(zoom), `непрозрачность ink на z${zoom} < 1`).toBeLessThan(1);
       expect(base, `базовый контур на z${zoom}`).toBeGreaterThan(0);
     }
+
+    // Ниже начала рампы чернильной линии нет. Считать фичи через
+    // queryRenderedFeatures на z14,4 нельзя: MapLibre отдаёт фичи
+    // overzoom-тайлов (z15) и сверяет minzoom слоя с зумом ТАЙЛА, а не камеры
+    // (поэтому 167 фич при выключенном слое). Проверяем контракт стиля и
+    // значение рампы — при minzoom 14,5 и альфе 0 линия не рисуется.
+    await setView(page, 14.4);
+    const belowInk = await page.evaluate(() => {
+      const map = (window as unknown as MapWin).__map;
+      if (!map) throw new Error("карты нет");
+      return {
+        minzoom: map.getLayer("buildings-ink")?.minzoom ?? null,
+        zoom: map.getZoom(),
+      };
+    });
+    console.log(
+      `[ink] z${belowInk.zoom.toFixed(2)}: minzoom слоя ${belowInk.minzoom}, ` +
+        `рампа ${inkOpacityForZoom(belowInk.zoom).toFixed(2)}`,
+    );
+    expect(belowInk.zoom, "камера ниже рампы").toBeLessThan(14.5);
+    expect(belowInk.minzoom, "слой выключен ниже z14,5").toBe(14.5);
+    expect(inkOpacityForZoom(belowInk.zoom), "непрозрачность ink ниже z14,5").toBe(0);
 
     // Ниже z12,5 контуров нет вовсе.
     await setView(page, 12.4);
@@ -969,7 +1010,13 @@ test("12. связка v2: значения языка и палитры сов�
   expect(V2_PALETTE.redzone.toUpperCase(), "красный строек").toBe(
     TOKENS.danger.toUpperCase(),
   );
-  expect(INK_MIN_ZOOM, "порог контуров").toBe(16);
+  expect(INK_MIN_ZOOM, "начало рампы контуров").toBe(14.5);
+  expect(INK_FADE_FULL_ZOOM, "конец рампы контуров").toBe(16);
+  expect(inkOpacityForZoom(14.5), "ink на z14,5").toBe(0);
+  expect(inkOpacityForZoom(15), "ink на z15,0 — частично").toBeGreaterThan(0);
+  expect(inkOpacityForZoom(15), "ink на z15,0 — меньше полной").toBeLessThan(1);
+  expect(inkOpacityForZoom(16), "ink на z16 — полная").toBe(1);
+  expect(CONTOUR_MAX_ZOOM, "maxzoom базового контура").toBe(16);
   expect(INK_MIN_HEIGHT_M, "порог высоты").toBeGreaterThan(0);
   expect(CONTOUR_MIN_ZOOM, "порог базового контура").toBe(12.5);
   expect(CONTOUR_COLOR.toUpperCase(), "цвет базового контура").toBe("#2E2E30");

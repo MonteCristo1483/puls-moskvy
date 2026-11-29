@@ -3,8 +3,10 @@
 // GL-слой `buildings-ink` (см. `ink.ts`) обводит footprint — на pitch 55° это
 // читается как «план на земле»: линия лежит под объёмом, а не по кромке крыши.
 // Здесь — второй контур, поверх объёма: 2D-проекция верхнего силуэта дома в
-// отдельный `<canvas>` над картой. Только v2 (`skinV2.silhouette`), только с
-// z16 и только на время, пока камера в этом диапазоне.
+// отдельный `<canvas>` над картой. Только v2 (`skinV2.silhouette`) и только на
+// время, пока камера в диапазоне. P3.6d: 2D→3D соединяются ПЛАВНО — силуэт
+// рисуется уже с z14,5, а его альфа растёт линейно 0 → 1 к z16 (та же рампа,
+// что у `line-opacity` чернил, см. `ink.ts`).
 //
 // Почему canvas, а не GL-слой: MapLibre не умеет 2D-линию по верхней кромке
 // fill-extrusion без второго прохода по геометрии; canvas же стоит один
@@ -35,7 +37,7 @@
 // только замкнутая кромка поднятого контура. Окклюзии нет (компромисс из
 // спеки). Стиль — чернила #1A1917, 2 CSS px (×DPR), butt/miter, без blur.
 //
-// КАПЫ. z16–17 — ≤150 силуэтов, выше 17 — ≤60, ниже 16 — не рисуем вовсе
+// КАПЫ. z14,5–17 — ≤150 силуэтов, выше 17 — ≤60, ниже 14,5 — не рисуем вовсе
 // (canvas очищается). Отбор — по высоте дома (высокие читаются силуэтом),
 // затем по площади кольца. Обновление: `move` → перерисовка через rAF (не
 // чаще кадра); данные `querySourceFeatures` — не чаще 120 мс и при смене
@@ -49,11 +51,13 @@ export const SILHOUETTE_ATTR = "data-v2-silhouette";
 export const SILHOUETTE_COLOR = "#1A1917";
 /** Толщина — 2 CSS px; на DPR 2 = 4 device px (канвас масштабируется). */
 export const SILHOUETTE_WIDTH_CSS_PX = 2;
-/** Ниже z16 силуэт не рисуется: это крупный план, а не обзор. */
-export const SILHOUETTE_MIN_ZOOM = 16;
+/** Ниже z14,5 силуэта нет: дальний план — чертёжный 2D-язык (`ink.ts`). */
+export const SILHOUETTE_MIN_ZOOM = 14.5;
+/** С этого зума силуэт проявился полностью (конец рампы альфы). */
+export const SILHOUETTE_FULL_ZOOM = 16;
 /** Порог высоты — как у `buildings-ink`: сараи и пристройки не силуэт. */
 export const SILHOUETTE_MIN_HEIGHT_M = 12;
-/** z16–17: не больше 150 силуэтов в кадре. */
+/** z14,5–17: не больше 150 силуэтов в кадре. */
 export const SILHOUETTE_CAP_Z16 = 150;
 /** z > 17: не больше 60 силуэтов в кадре. */
 export const SILHOUETTE_CAP_Z17 = 60;
@@ -62,10 +66,20 @@ export const SILHOUETTE_QUERY_INTERVAL_MS = 120;
 /** Запас кадра для отсечения невидимых колец, CSS px. */
 const VIEWPORT_MARGIN_PX = 24;
 
-/** Кап по зуму: z16–17 — 150, выше 17 — 60. Ниже 16 не рисуем (0). */
+/** Кап по зуму: z14,5–17 — 150, выше 17 — 60. Ниже 14,5 не рисуем (0). */
 export function silhouetteCapForZoom(zoom: number): number {
   if (zoom < SILHOUETTE_MIN_ZOOM) return 0;
   return zoom > 17 ? SILHOUETTE_CAP_Z17 : SILHOUETTE_CAP_Z16;
+}
+
+/**
+ * Альфа силуэта на зуме — линейная рампа 0 на z14,5 → 1 на z16. Плавный ввод
+ * 2D→3D: на дальнем плане силуэт не спорит с чертёжным планом, на z16 он
+ * плотный. Чистая функция: ею же проверяется плавность в e2e.
+ */
+export function silhouetteAlphaForZoom(zoom: number): number {
+  const t = (zoom - SILHOUETTE_MIN_ZOOM) / (SILHOUETTE_FULL_ZOOM - SILHOUETTE_MIN_ZOOM);
+  return Math.min(1, Math.max(0, t));
 }
 
 /** Замер кадра для отчёта/e2e: что и как долго рисовали. */
@@ -76,6 +90,8 @@ export type SilhouetteFrameStats = {
   candidates: number;
   /** Сколько силуэтов реально нарисовано (после капа). */
   silhouettes: number;
+  /** Альфа канвы кадра: 0 на z14,5 → 1 на z16 (плавный ввод 2D→3D). */
+  alpha: number;
   /** Точная проекция движка (иначе фолбэк-формула). */
   exactProjection: boolean;
   /** Время перерисовки канвы, мс (без запроса источника). */
@@ -486,6 +502,8 @@ export function mountSilhouette(map: MapLibreMap): () => void {
     }
     canvas.dataset.exact = stats.exactProjection ? "1" : "0";
     canvas.dataset.zoom = String(Math.round(stats.zoom * 100) / 100);
+    // Плавность видна и в разметке: e2e читает альфу рампы прямо отсюда.
+    canvas.dataset.alpha = String(Math.round(stats.alpha * 1000) / 1000);
   };
 
   const draw = () => {
@@ -493,7 +511,7 @@ export function mountSilhouette(map: MapLibreMap): () => void {
     const zoom = map.getZoom();
     const force = forceRefresh;
     forceRefresh = false;
-    // Ниже z16 — не рисуем вовсе: канвас обязан быть пустым (0 пикселей).
+    // Ниже z14,5 — не рисуем вовсе: канвас обязан быть пустым (0 пикселей).
     if (zoom < SILHOUETTE_MIN_ZOOM) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -501,6 +519,7 @@ export function mountSilhouette(map: MapLibreMap): () => void {
         zoom,
         candidates: 0,
         silhouettes: 0,
+        alpha: 0,
         exactProjection: true,
         drawMs: 0,
         queryMs: lastQueryMs,
@@ -566,7 +585,10 @@ export function mountSilhouette(map: MapLibreMap): () => void {
     ctx.lineWidth = SILHOUETTE_WIDTH_CSS_PX;
     ctx.lineJoin = "miter";
     ctx.lineCap = "butt";
-    ctx.globalAlpha = 1;
+    // Плавный ввод: на z14,5 альфа 0, к z16 — 1. Один и тот же градиент у всех
+    // силуэтов кадра — язык не «мигает» отдельными домами.
+    const alpha = silhouetteAlphaForZoom(zoom);
+    ctx.globalAlpha = alpha;
 
     for (const item of drawn) {
       const { top } = item;
@@ -583,6 +605,7 @@ export function mountSilhouette(map: MapLibreMap): () => void {
       zoom,
       candidates: prepared.length,
       silhouettes: drawn.length,
+      alpha,
       exactProjection: projector.exact,
       drawMs: performance.now() - started,
       queryMs: lastQueryMs,

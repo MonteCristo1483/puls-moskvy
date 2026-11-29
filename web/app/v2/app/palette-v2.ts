@@ -28,9 +28,10 @@ const LINE = "#2E2E30";
 // ── P3.6 · ТОН «СТЕНА / КРЫША» ──────────────────────────────────────────────
 //
 // Два варианта плоской краски объёма (никаких градиентов, blur и теней):
-//   · soft — по умолчанию: разница читается, но остаётся бумажной;
-//   · hard — «плоская краска» рендера: стена темнее, крыша светлее, разрыв
-//     в 30 уровней.
+//   · hard — по умолчанию (решение владельца, P3.6): «плоская краска»
+//     рендера — стена темнее, крыша светлее, разрыв в 30 уровней;
+//   · soft — только по `?tone=soft`: разница читается, но остаётся бумажной
+//     (на стартовом кадре контраст стена/крыша 1,10:1 — объём не читается).
 // Роли wall* (vlow…vhigh, dim, other*) и roof* красятся из одного тона: модель
 // остаётся плоской, ступени индекса город НЕ раскрашивают.
 export type V2Tone = "soft" | "hard";
@@ -40,11 +41,11 @@ export const V2_TONES: Record<V2Tone, { wall: string; roof: string }> = {
   hard: { wall: "#D8D6CC", roof: "#F6F3EA" },
 };
 
-export const V2_DEFAULT_TONE: V2Tone = "soft";
+export const V2_DEFAULT_TONE: V2Tone = "hard";
 
-/** Тон из `?tone=`; пустое/чужое значение — `soft` (вариант по умолчанию). */
+/** Тон из `?tone=`; пустое/чужое значение — `hard` (утверждённый вариант). */
 export function readFacadeTone(search: string): V2Tone {
-  return new URLSearchParams(search).get("tone") === "hard" ? "hard" : "soft";
+  return new URLSearchParams(search).get("tone") === "soft" ? "soft" : "hard";
 }
 
 /** Базовая палитра без ролей тона: их подставляет `v2Palette(tone)`. */
@@ -137,7 +138,7 @@ export function v2Palette(tone: V2Tone = V2_DEFAULT_TONE): Palette {
   };
 }
 
-/** Утверждённая палитра маршрута `/v2/app/` — тон `soft` по умолчанию. */
+/** Утверждённая палитра маршрута `/v2/app/` — тон `hard` по умолчанию. */
 export const V2_PALETTE: Palette = v2Palette(V2_DEFAULT_TONE);
 
 /**
