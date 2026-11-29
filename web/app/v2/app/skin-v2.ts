@@ -31,4 +31,11 @@ export const V2_SKIN: MapSkinV2 = {
   // изохрон в v2 нет вовсе.
   hideRouteOverlays: true,
   poiPlate: V2_POI_PLATE,
+  // P3.6: окна на ближних фасадах (`buildings-facade`, z16+, высота ≥12 м).
+  // По умолчанию на превью-маршруте включены; `?windows=off` их выключает
+  // (слой не создаётся вовсе — для сравнения кадров).
+  facadeWindows: true,
+  // P3.6: тон объёма в v2 — плоская текстура (pattern-шейдер), а не цветной
+  // шейдер, который прибавляет ambient +0.03 и уводит крышу на +7–8 уровней.
+  tonePaint: true,
 };

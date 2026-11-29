@@ -7,8 +7,17 @@ git status -uno                                  # 1. дерево чистое,
 cd web && npm ci                                 # 2. зависимости ставятся (~46 с, 130 пакетов)
 npx tsc --noEmit                                 # 3. типы: 0 ошибок
 npm run build                                    # 4. static export в web/dist
-npm run e2e                                      # 5. смоук-тесты: 28 passed
+npm run e2e                                      # 5. e2e: 186 passed + 3 skipped (skip — перф, нужен PERF=1)
 ```
+
+**Данные обязательны.** `web/public/data/` untracked, 634 МБ; без него карта пустая и e2e красный «не по коду»:
+
+```powershell
+curl.exe -L -o data.zip "https://github.com/MonteCristo1483/karta-okruzheniya/releases/download/data/data.zip"
+Expand-Archive data.zip -DestinationPath web/public/data -Force
+```
+
+Перф отдельно: `$env:PERF="1"; npm run e2e -- v2-ink.spec.ts -g "перф"` (нужен GPU; на CI этот тест честно скипается).
 
 ## Что означает «не работает»
 

@@ -17,16 +17,16 @@
 
 import LayerHostV2 from "./LayerHostV2";
 import LayersV2 from "./layers-v2";
-import { V2_PALETTE } from "./palette-v2";
+import { V2_PALETTE, V2_TONES } from "./palette-v2";
 import PlateOverlay, { usePlateMode } from "./plate-v2";
 import SearchV2 from "./search-v2";
-import { useV2Session } from "./session";
+import { useFacadeTone, useV2Session } from "./session";
 import SheetOverlay, { useSheetMode } from "./sheet-v2";
 import TimelineV2 from "./timeline-v2";
 
 /** Легенда — те же HEX, что в палитре карты (не «похожие на глаз»). */
-const LEGEND = [
-  { key: "home", label: "ДОМА", hex: V2_PALETTE.mid },
+const legendRows = (wallHex: string) => [
+  { key: "home", label: "ДОМА", hex: wallHex },
   { key: "water", label: "ВОДА", hex: V2_PALETTE.water },
   { key: "green", label: "ЗЕЛЕНЬ", hex: V2_PALETTE.park },
   { key: "works", label: "СТРОЙКИ", hex: V2_PALETTE.redzone },
@@ -41,6 +41,9 @@ export default function AppScreen() {
   const session = useV2Session();
   const selected = session.selected;
   const sheetOpen = selected !== null;
+  // P3.6: тон «стена/крыша» из `?tone=soft|hard` — тем же тоном красим
+  // плашку «ДОМА» в легенде, чтобы HEX на экране не врал.
+  const tone = useFacadeTone();
   // P3.4: бумажный лист — вариант кадра за `?sheet=marks|full`. По умолчанию
   // `off`: `SheetOverlay` не рендерится вовсе (0 элементов), а сцена не меняет
   // ни размеров, ни фона.
@@ -76,7 +79,7 @@ export default function AppScreen() {
         <aside className="v2app-legend" data-v2-legend="1" aria-label="Легенда карты">
           <h2 className="v2app-legend__title">ГДЕ ЧТО</h2>
           <ul className="v2app-legend__list">
-            {LEGEND.map((item) => (
+            {legendRows(V2_TONES[tone].wall).map((item) => (
               <li className="v2app-legend__row" key={item.key}>
                 <span
                   className="v2app-legend__swatch"

@@ -25,7 +25,8 @@ import type { SearchItem } from "../../search-box";
 import type { Theme } from "../../theme";
 import { mountMap } from "../../map/engine";
 import type { BuildingRoutes, FlatRoutes, IsoGeometry } from "../../map/tiles";
-import { V2_MAP_LIGHT, V2_PALETTE } from "./palette-v2";
+import { V2_MAP_LIGHT, readFacadeTone, v2Palette } from "./palette-v2";
+import type { V2Tone } from "./palette-v2";
 import { V2_SKIN } from "./skin-v2";
 
 // ── Корень сайта и адаптер URL данных ──────────────────────────────────────
@@ -139,6 +140,33 @@ export function readWorkParam(search: string): string | null {
   if (raw === null) return null;
   const trimmed = raw.trim();
   return trimmed === "" ? null : trimmed;
+}
+
+// ── P3.6 · тон «стена/крыша» и фасадные окна ────────────────────────────────
+//
+// `?tone=soft|hard` — вариант плоской краски объёма (палитра, не новый слой);
+// `?windows=off|near` — окна на ближних фасадах. По умолчанию: `soft` и `near`
+// (превью-маршрут показывает окна), поэтому адрес без параметров — это кадр
+// задания. Обa флага только у v2; движок v1 о них не знает.
+
+/** Режим окон: `near` — слой `buildings-facade`, `off` — слоя нет. */
+export type V2WindowsMode = "near" | "off";
+
+/** `?windows=off` выключает окна; пустое/чужое значение — `near`. */
+export function readWindowsMode(search: string): V2WindowsMode {
+  return new URLSearchParams(search).get("windows") === "off" ? "off" : "near";
+}
+
+/**
+ * Тон из URL для DOM-легенды. Отдельный хук, а не поле сессии: палитра движку
+ * передаётся при монтировании, а легенда перерисовывается на том же значении.
+ */
+export function useFacadeTone(): V2Tone {
+  const [tone, setTone] = useState<V2Tone>("soft");
+  useEffect(() => {
+    setTone(readFacadeTone(window.location.search));
+  }, []);
+  return tone;
 }
 
 /**
@@ -279,9 +307,13 @@ export function useV2Session(): V2Session {
 
   // Движок карты (создание карты, слои, обработчики) — v1 `map/engine.ts`.
   // Контекст собирается при монтировании: зависимости пустые, как в v1.
-  useEffect(
-    () =>
-      mountMap({
+  useEffect(() => {
+    // P3.6: флаги кадра читаем здесь, до старта движка: палитра тона и слой
+    // окон должны быть на месте в первом кадре (без пересборки стиля).
+    const search = typeof window === "undefined" ? "" : window.location.search;
+    const tone = readFacadeTone(search);
+    const windows = readWindowsMode(search);
+    return mountMap({
         containerRef,
         selected,
         visible,
@@ -289,13 +321,16 @@ export function useV2Session(): V2Session {
         // P3.2: язык v2 на движке v1 — палитра чертежа, белый свет без
         // светотени, объём сразу полной высотой (z12,5), кислая крыша цели.
         // Движок без этих полей работает ровно как в v1.
-        palette: V2_PALETTE,
+        // P3.6: палитра выбирается тоном из `?tone=soft|hard`.
+        palette: v2Palette(tone),
         buildingGrowth: false,
         light: V2_MAP_LIGHT,
-        selectedRoofColor: V2_PALETTE.selectedRoof,
+        selectedRoofColor: v2Palette(tone).selectedRoof,
         // P3.3: чернильные контуры домов, плоские стройки, выключенные
         // маршруты/изохроны и бумажные прямоугольные плашки POI.
-        skinV2: V2_SKIN,
+        // P3.6: `?windows=off` не создаёт слой `buildings-facade`.
+        skinV2:
+          windows === "near" ? V2_SKIN : { ...V2_SKIN, facadeWindows: false },
         setSearchItems,
         setDeepLinkError,
         setNotice,
@@ -320,10 +355,9 @@ export function useV2Session(): V2Session {
         themeRef,
         updateSelected,
         showNotice,
-      }),
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
+  }, []);
 
   const changeClockMinutes = (next: number | null) => {
     setClockMinutes(next);
