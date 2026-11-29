@@ -24,8 +24,12 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 const WARMUP_MS = 400;
 /** Окно замера — как в e2e. */
 const WINDOW_MS = 2_500;
-/** Меньше 10 кадров — это не замер, а случайное касание. */
-const MIN_FRAMES = 10;
+/**
+ * Меньше 6 кадров — это не замер, а случайное касание. Порог 10 не годится:
+ * на слабом телефоне и на CI-растере (без GPU) окно 2,5 с даёт 5–9 кадров,
+ * и HUD навсегда оставался в «measuring» — именно так упал деплой 29.11.
+ */
+const MIN_FRAMES = 6;
 
 type Numbers = { fps: number; p95: number; worst: number; frames: number };
 
@@ -53,6 +57,8 @@ export default function PerfHudV2() {
     let measuring = false;
     let deltas: number[] = [];
     let pending: number | null = null;
+    /** Последние измеренные числа: отложенная запись берёт их, а не устаревшие. */
+    let latest: { numbers: Numbers | null; frames: number } = { numbers: null, frames: 0 };
 
     const paint = (numbers: Numbers | null, frames: number): void => {
       const line = lineRef.current;
@@ -69,13 +75,35 @@ export default function PerfHudV2() {
       note.textContent = `худший ${Math.round(numbers.worst)} мс · кадров ${numbers.frames}`;
     };
 
-    /** Запись в DOM не чаще 4 Гц: re-render в кадре уронил бы fps. */
+    /**
+     * Запись в DOM не чаще 4 Гц: re-render в кадре уронил бы fps.
+     *
+     * Отложенная запись печатает ПОСЛЕДНИЕ числа, а не те, что были на момент
+     * вызова: иначе финальный замер терялся, если в очереди уже стояла запись
+     * от `begin()` — HUD переходил в «done» со старым текстом «—» (баг поймал
+     * e2e 29.11, на телефоне срабатывало случайно).
+     */
     const flush = (numbers: Numbers | null, frames: number): void => {
+      latest = { numbers, frames };
       if (pending !== null) return;
       pending = window.setTimeout(() => {
         pending = null;
-        paint(numbers, frames);
+        paint(latest.numbers, latest.frames);
       }, 250);
+    };
+
+    /**
+     * Финальный замер печатаем сразу, без задержки: это разовая запись вне
+     * кадра, а с отложенной печатью HUD на 250 мс показывал «done» со старым
+     * текстом «—» (баг ловил e2e 29.11).
+     */
+    const paintNow = (numbers: Numbers | null, frames: number): void => {
+      latest = { numbers, frames };
+      if (pending !== null) {
+        window.clearTimeout(pending);
+        pending = null;
+      }
+      paint(numbers, frames);
     };
 
     const finish = (): void => {
@@ -85,7 +113,7 @@ export default function PerfHudV2() {
       deltas = [];
       if (list.length < MIN_FRAMES) {
         setState("idle");
-        flush(null, list.length);
+        paintNow(null, list.length);
         return;
       }
       const sorted = [...list].sort((a, b) => a - b);
@@ -99,7 +127,7 @@ export default function PerfHudV2() {
         frames: list.length,
       };
       setState("done");
-      flush(numbers, numbers.frames);
+      paintNow(numbers, numbers.frames);
     };
 
     const tick = (time: number): void => {

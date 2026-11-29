@@ -49,6 +49,26 @@ async function waitForMap(page: Page): Promise<void> {
   );
 }
 
+/**
+ * Запускает замер HUD и ждёт состояние «done».
+ *
+ * Один длинный жест (4 с), а не два коротких: HUD считает окно 2,5 с и требует
+ * минимум 6 кадров. На CI-растере без GPU кадров мало, и короткий жест
+ * закрывался по `moveend` раньше, чем окно набирало кадры — HUD оставался в
+ * «measuring», а тест висел до таймаута (так упал деплой 29.11).
+ */
+async function driveHud(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const map = (window as unknown as MapWin).__map;
+    map?.easeTo({ zoom: 16.4, duration: 4_000, essential: true });
+  });
+  await page.waitForFunction(
+    () =>
+      document.querySelector("[data-v2-perf-hud]")?.getAttribute("data-v2-perf-state") === "done",
+    { timeout: 90_000 },
+  );
+}
+
 /** Доля непрозрачных пикселей canvas погоды; `null` — узла нет. */
 async function overlayInk(page: Page): Promise<number | null> {
   return page.evaluate(() => {
@@ -128,17 +148,7 @@ test.describe("HUD замера fps", () => {
     console.log(`[hud] до жеста: ${idle.state} · ${idle.text.replace(/\s+/g, " ").trim()}`);
     expect(idle.state).toBe("idle");
 
-    await page.evaluate(async () => {
-      const map = (window as unknown as MapWin).__map;
-      map?.easeTo({ zoom: 17, duration: 1200, essential: true });
-      await new Promise((resolve) => setTimeout(resolve, 1250));
-      map?.easeTo({ zoom: 15, duration: 1200, essential: true });
-    });
-    await page.waitForFunction(
-      () =>
-        document.querySelector("[data-v2-perf-hud]")?.getAttribute("data-v2-perf-state") === "done",
-      { timeout: 30_000 },
-    );
+    await driveHud(page);
     const done = await page.evaluate(() => {
       const hud = document.querySelector("[data-v2-perf-hud]");
       return {
@@ -154,9 +164,9 @@ test.describe("HUD замера fps", () => {
     expect(done.state).toBe("done");
     expect(text, "fps напечатан").toMatch(/fps\s+\d+[,.]\d/);
     expect(text, "p95 напечатан").toMatch(/p95\s+\d+[,.]\d\s*мс/);
-    expect(text, "кадров ≥10").toMatch(/кадров\s+(\d+)/);
+    expect(text, "кадров ≥6").toMatch(/кадров\s+(\d+)/);
     const frames = Number(/кадров\s+(\d+)/.exec(text)?.[1] ?? 0);
-    expect(frames, "окно замера набрало кадры").toBeGreaterThanOrEqual(10);
+    expect(frames, "окно замера набрало кадры").toBeGreaterThanOrEqual(6);
     // Числа не «0,0»: и fps, и p95 должны быть положительными.
     const fps = Number((/fps\s+(\d+[,.]\d)/.exec(text)?.[1] ?? "0").replace(",", "."));
     const p95 = Number((/p95\s+(\d+[,.]\d)/.exec(text)?.[1] ?? "0").replace(",", "."));
@@ -170,18 +180,8 @@ test.describe("HUD замера fps", () => {
     await page.goto("v2/app/?perf=1");
     await waitForMap(page);
 
-    // Гоняем зум 15↔17 — HUD печатает полные числа (тот самый кадр со скриншота).
-    await page.evaluate(async () => {
-      const map = (window as unknown as MapWin).__map;
-      map?.easeTo({ zoom: 17, duration: 1200, essential: true });
-      await new Promise((resolve) => setTimeout(resolve, 1250));
-      map?.easeTo({ zoom: 15, duration: 1200, essential: true });
-    });
-    await page.waitForFunction(
-      () =>
-        document.querySelector("[data-v2-perf-hud]")?.getAttribute("data-v2-perf-state") === "done",
-      { timeout: 30_000 },
-    );
+    // Гоняем зум — HUD печатает полные числа (тот самый кадр со скриншота).
+    await driveHud(page);
 
     const box = await page.evaluate(() => {
       const hud = document.querySelector("[data-v2-perf-hud]") as HTMLElement | null;
