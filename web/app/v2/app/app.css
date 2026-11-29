@@ -100,6 +100,30 @@ body:has(.v2app) {
   text-overflow: ellipsis;
 }
 
+/* P3.6b: замер fps на экране (`?perf=1`). Живёт в служебной полосе 40 px,
+   поэтому не перекрывает карту и не мешает жестам. Кегль 13 px — выше минимума
+   12,5; цвет — бумага на панели (≈17:1). */
+.v2app-perf {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  font: 400 13px/1.15 var(--v2-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--v2-paper);
+  white-space: nowrap;
+}
+
+.v2app-perf__line {
+  font-weight: 700;
+}
+
+.v2app-perf__note {
+  font-size: 12.5px;
+  opacity: 0.85;
+}
+
 /* --- 3. Сцена: карта и оверлеи ------------------------------------------- */
 
 .v2app-stage {
