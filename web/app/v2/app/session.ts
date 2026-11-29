@@ -217,12 +217,16 @@ export function readSelectionMode(search: string): Scene3dSelectionMode {
 }
 
 /**
- * `?color=a|b|c` — вариант палитры домов в 3D (§1 документа 3D-COLOR-SELECTION).
+ * `?color=a|b|c|d|e|f` — вариант палитры домов в 3D.
+ * a/b/c — первая итерация (§1 документа 3D-COLOR-SELECTION, анти-референс),
+ * d/e/f — вторая: балл / этажность / фасады (docs/3D-COLOR-SYSTEM-2.md).
  * Без флага — `null`: палитра Фазы 0 по хешу id, утверждённый кадр не меняется.
  */
 export function readColorModeParam(search: string): ColorMode | null {
   const raw = new URLSearchParams(search).get("color");
-  return raw === "a" || raw === "b" || raw === "c" ? raw : null;
+  return raw === "a" || raw === "b" || raw === "c" || raw === "d" || raw === "e" || raw === "f"
+    ? raw
+    : null;
 }
 
 // ── P3.6 · тон «стена/крыша» и фасадные окна ────────────────────────────────

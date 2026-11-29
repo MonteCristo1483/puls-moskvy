@@ -38,7 +38,7 @@ import {
 } from "./projection";
 import { createArchive, parseTile, pointInRing, ringEdgeDistance, type Building } from "./tiles";
 import { WINDOW_CELL_W, TileGeometryBuilder, buildSelectionGeometry, type TileGeometry } from "./geometry";
-import { paintForColorMode, type ColorMode } from "./color-modes";
+import { COLOR_PALETTES, paintForColorMode, type ColorMode } from "./color-modes";
 import {
   areaGeometryBytes,
   buildAreaGeometry,
@@ -957,9 +957,7 @@ export async function mountScene3d(
         entry.buildings = buildings;
         entry.count = buildings.length;
         entry.builder = new TileGeometryBuilder(
-          colorMode
-            ? (building) => paintForColorMode(colorMode, building.index)
-            : undefined,
+          colorMode ? (building) => paintForColorMode(colorMode, building) : undefined,
         );
         entry.state = "build";
       })
@@ -1213,13 +1211,20 @@ export async function mountScene3d(
       : WALL_LIGHT.ambient;
     lod.uSunY.value = lighting ? lighting.sinAlt : SUN_BASE_Y;
     lod.uWindowNight.value = lighting ? lighting.night : 0;
+    // Палитры D/E/F: ночью краска крыши не гаснет вместе со стенами, лист
+    // остаётся светлым (как в r06 — темнеет плита, не лист). Без `?color=` и у
+    // A/B/C множитель 0, то есть кадр прежний.
+    const nightLift = colorMode !== null && COLOR_PALETTES[colorMode].nightLift === true;
+    lod.uNightMix.value = nightLift && lighting ? lighting.night : 0;
     // Торец hazard, светлая кромка и её линия — unlit: гасим тем же «светом дня».
     plate.setExposure(lighting ? lighting.exposure : 1);
     // Фон-бумага: днём ровно TOKENS.land, ночью — «чернильное небо».
     const background = scene.background;
     if (background instanceof THREE.Color) {
       background.set(TOKENS.land);
-      if (lighting) background.lerp(NIGHT_SKY, lighting.night);
+      // У палитр с ночным подъёмом лист не темнеет: ночь читается по плите,
+      // теням и светящимся окнам — ровно как на референсе r06.
+      if (lighting && !nightLift) background.lerp(NIGHT_SKY, lighting.night);
       renderer.setClearColor(background, 1);
     }
     // Карту теней пересчитываем в ближайшем кадре, autoUpdate остаётся false.
