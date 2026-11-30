@@ -229,6 +229,16 @@ export function readColorModeParam(search: string): ColorMode | null {
     : null;
 }
 
+/**
+ * `?look=next` — экспериментальный вид 3D-сцены: проёмы окон в ink (L* 20–24
+ * вместо «стена × 0,22»), краска — редкий акцент (только верхний слой балла),
+ * кромка чуть толще при близкой камере. Без флага — `null`: дефолтный кадр
+ * владельца не меняется ни на пиксель.
+ */
+export function readLookParam(search: string): "next" | null {
+  return new URLSearchParams(search).get("look") === "next" ? "next" : null;
+}
+
 // ── P3.6 · тон «стена/крыша» и фасадные окна ────────────────────────────────
 //
 // `?tone=soft|hard` — вариант плоской краски объёма (палитра, не новый слой);
@@ -512,6 +522,9 @@ export function useV2Session(): V2Session {
             selectionMode: readSelectionMode(search),
             // ?color= — палитра домов (§1); без флага — кадр Фазы 0.
             colorMode: readColorModeParam(search) ?? undefined,
+            // ?look=next — экспериментальный вид (окна-ink, редкая краска);
+            // без флага — undefined, то есть утверждённый кадр байт в байт.
+            look: readLookParam(search) ?? undefined,
             // Кадр продукта — не плоский план: высота 760 м даёт объём и окна
             // (тот же ракурс, что в p2b-phone: Матросская Тишина и квартал).
             view: { height: 760, cx: 325, cz: 240 },

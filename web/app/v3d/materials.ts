@@ -21,6 +21,14 @@ export const INK = "#1A1917";
 export const PAPER = "#F5F2ED";
 
 /**
+ * `?look=next`: цвет проёма окна (линейный, до света). Нейтральный #353535 —
+ * это L* 22,1 БЕЗ света; сжатый свет 0,35 даёт на кадре 21,4–22,8, то есть
+ * целевую «чернильную точку» 20–24 из замера референсов. Не чёрный: на тёмной
+ * стене проём не проваливается, а читается той же точкой.
+ */
+export const WINDOW_CELL_INK = "#353535";
+
+/**
  * Подсветка выбранного дома — кислота продукта (`selectedRoof` из
  * `v2/app/palette-v2.ts`). Один цвет и для контура, и для заливки: владелец
  * читает выбор как «лайм-цель» и в 2D.
@@ -67,6 +75,13 @@ export type LodUniforms = {
   /** Цвет свечения окна (линейный). */
   uWindowGlow: { value: THREE.Vector3 };
   /**
+   * `?look=next`: 0 — проём = цвет стены × ячейка (утверждённый кадр, дефолт),
+   * 1 — проём тянется к ink-константе `uWindowInkColor`. Ноль — кадр байт в байт.
+   */
+  uWindowInk: { value: number };
+  /** Цвет проёма-ink (ЛИНЕЙНЫЙ): при опорном свете даёт L* ≈ 22 на пикселе. */
+  uWindowInkColor: { value: THREE.Color };
+  /**
    * Ночь 0…1 — подъём краски крыши для палитр с `nightLift` (D/E/F).
    * Без `?color=` (и у A/B/C) остаётся 0: кадр не меняется ни на пиксель.
    */
@@ -110,6 +125,8 @@ uniform float uSunBaseY;
 uniform float uSunY;
 uniform float uWindowNight;
 uniform vec3 uWindowGlow;
+uniform float uWindowInk;
+uniform vec3 uWindowInkColor;
 uniform float uNightMix;
 uniform float uNightPaint;
 
@@ -131,11 +148,35 @@ void main() {
   // же, сколько при опорном солнце Фазы 2 (uSunBaseY), стена — честную долю
   // N·L/sin(alt). Предел 1.25 — чтобы низкое солнце не выбеливало краску.
   float rel = min(ndl / max(uSunY, 0.05), 1.25);
-  vec3 base = vColor * (uAmbient + uSun * uSunBaseY * rel);
+  float lightNorm = uAmbient + uSun * uSunBaseY * rel;
+  vec3 base = vColor * lightNorm;
   float cell = texture2D(uMap, vUv * uWindowScale / uWindowStretch).r;
   // vWindow: 1 — стена, 0 — крыша (см. geometry.ts); окна только на стенах.
   float wall = vWindow * uWindowMix;
   base *= mix(1.0, cell, wall);
+  /**
+   * ?look=next: проём — не «стена × 0,22» (на бумажной стене это L* ≈ 50,
+   * серая сетка), а ink-константа. Замер референсов: L* оконных пятен
+   * 20,2–38,9, медиана 23,8, то есть проём — настоящая чернильная точка.
+   *
+   * Границу проёма берём из той же текстуры, но с запасом на фильтрацию:
+   * ячейка окна на продукте — ~5 px, сам проём ~2,5 px, и билинейная
+   * фильтрация размывает его до состояния «серый». Поэтому доля ink
+   * насыщается уже при ячейке ≤ 0,60 (это ровно тот пиксель, который замер
+   * считает проёмом: (1 − cell)/0,78 > 0,5), а гасится к 0,88. Так проём
+   * выходит одной чернильной точкой целиком, а не размытым градиентом.
+   *
+   * Сетка окон от этого не меняется: UV, шаг ячейки и uWindowStretch те же,
+   * поэтому при смене масштаба сетка не расползается — меняется только цвет.
+   *
+   * Свет в проёме сжат до 0,35 от общего: окно на теневой стене чуть темнее,
+   * но не проваливается в чёрное на тёмной стене (при uWindowInkColor L* ≈ 22
+   * пиксель выходит 21,4–22,8 независимо от цвета стены). Ночью множитель
+   * (1 - uWindowNight) гасит ink и возвращает прежнее поведение + свечение.
+   */
+  float open = 1.0 - smoothstep(0.60, 0.88, cell);
+  vec3 litInk = uWindowInkColor * (1.0 + (lightNorm - 1.0) * 0.35);
+  base = mix(base, litInk, open * wall * uWindowInk * (1.0 - uWindowNight));
   // Ночью краска не гаснет вместе со стенами: это слой данных, а не свет.
   // Поднимаем только ЗАЛИВКУ (L* ≤ 46 у всех красок D/E/F), бумага (L* ≥ 93)
   // остаётся в темноте — по ней считается «painted». Так D/E (краска на крыше)
@@ -193,6 +234,8 @@ export function createFillMaterial(windowTexture: THREE.Texture): FillMaterial {
     uSunY: { value: SUN_BASE_Y },
     uWindowNight: { value: 0 },
     uWindowGlow: { value: WINDOW_GLOW.clone() },
+    uWindowInk: { value: 0 },
+    uWindowInkColor: { value: new THREE.Color(WINDOW_CELL_INK) },
     uNightMix: { value: 0 },
     uNightPaint: { value: 0.9 },
   };
