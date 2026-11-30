@@ -37,7 +37,13 @@ import {
 } from "./projection";
 import { createArchive, parseTile, pointInRing, ringEdgeDistance, type Building } from "./tiles";
 import { WINDOW_CELL_W, TileGeometryBuilder, buildSelectionGeometry, type TileGeometry } from "./geometry";
-import { COLOR_PALETTES, paintForColorMode, paintForLookNext, type ColorMode } from "./color-modes";
+import {
+  COLOR_PALETTES,
+  paintForColorMode,
+  paintForLookNext,
+  paintForLookSlate,
+  type ColorMode,
+} from "./color-modes";
 import {
   areaGeometryBytes,
   buildAreaGeometry,
@@ -439,11 +445,13 @@ export type Scene3dOptions = {
   colorMode?: ColorMode;
   /**
    * `?look=next` — экспериментальный вид поверх дефолтного: проёмы окон в ink
-   * (L* 20–24 вместо «стена × 0,22»), краска — редкий акцент (только верхний
-   * слой балла, ≤ 8–12 % силуэта), кромка чуть толще при близкой камере.
+   * (L* 20–24 вместо «стена × 0,22»), цвет крыши = эпоха постройки (4 тона),
+   * кромка чуть толще при близкой камере.
+   * `?look=slate` — прошлая итерация того же вида (серо-шиферная крыша +
+   * редкий терракотовый акцент) — оставлена, чтобы переснять «как сейчас».
    * Не задан — утверждённый кадр владельца: ни одного изменённого пикселя.
    */
-  look?: "next";
+  look?: "next" | "slate";
   onStatus?: (text: string) => void;
   onStats?: (stats: Scene3dStats) => void;
   /** Тап/клик по дому: id и свойства. Пустое место — null. */
@@ -635,11 +643,15 @@ export async function mountScene3d(
       : "outline";
   const host = container;
   /**
-   * `?look=next` — экспериментальный вид (окна в ink + редкая краска + чуть
-   * толще кромка). Без флага ни одно из этих изменений не включается: uniforms
-   * и краска остаются дефолтными, кадр байт в байт прежний.
+   * `?look=next` / `?look=slate` — экспериментальный вид (окна в ink + цвет
+   * крыши по эпохе + чуть толще кромка). Без флага ни одно из этих изменений
+   * не включается: uniforms и краска остаются дефолтными, кадр байт в байт
+   * прежний.
    */
   const lookNext = options.look === "next";
+  const lookSlate = options.look === "slate";
+  /** Общая для обоих флагов часть: ink-окна и кромка. */
+  const lookStyled = lookNext || lookSlate;
 
   const canvas = document.createElement("canvas");
   canvas.className = "v3d-canvas";
@@ -706,9 +718,9 @@ export async function mountScene3d(
   const windowTexture = createWindowTexture();
   const { material: fillMaterial, uniforms: lod } = createFillMaterial(windowTexture);
   const { material: outlineMaterial } = createOutlineMaterial(lod, 1, 1);
-  // `?look=next`: проёмы в ink (см. materials.ts). Флаг 0 в дефолте — шейдер
-  // считает ту же формулу, что и раньше.
-  if (lookNext) lod.uWindowInk.value = 1;
+  // `?look=next|slate`: проёмы в ink (см. materials.ts). Флаг 0 в дефолте —
+  // шейдер считает ту же формулу, что и раньше.
+  if (lookStyled) lod.uWindowInk.value = 1;
   // Подсветка выбранного дома: материалы живут всё время сцены, но объекты
   // появляются только при выборе — дефолтный кадр их не рисует вовсе.
   const selectionFillMaterial = createSelectionFillMaterial();
@@ -1136,15 +1148,17 @@ export async function mountScene3d(
   const colorMode: ColorMode | null = options.colorMode ?? null;
 
   /**
-   * Резолвер краски дома: `?look=next` важнее `?color=` (редкий акцент уже
-   * включает свою легенду — один тон и порог), иначе палитра §1, иначе
-   * `undefined` — палитра Фазы 0 по хешу id, то есть утверждённый кадр.
+   * Резолвер краски дома: `?look=` важнее `?color=` (у флага вида своя
+   * легенда), иначе палитра §1, иначе `undefined` — палитра Фазы 0 по хешу id,
+   * то есть утверждённый кадр.
    */
   const paintFor = lookNext
     ? paintForLookNext
-    : colorMode !== null
-      ? (building: Building) => paintForColorMode(colorMode, building)
-      : undefined;
+    : lookSlate
+      ? paintForLookSlate
+      : colorMode !== null
+        ? (building: Building) => paintForColorMode(colorMode, building)
+        : undefined;
 
   const startFetch = (entry: TileEntry) => {
     entry.state = "fetch";
@@ -1497,10 +1511,11 @@ export async function mountScene3d(
       : WALL_LIGHT.ambient;
     lod.uSunY.value = lighting ? lighting.sinAlt : SUN_BASE_Y;
     lod.uWindowNight.value = lighting ? lighting.night : 0;
-    // Палитры D/E/F: ночью краска крыши не гаснет вместе со стенами, лист
-    // остаётся светлым (как в r06 — темнеет плита, не лист). Без `?color=` и у
-    // A/B/C множитель 0, то есть кадр прежний.
-    const nightLift = colorMode !== null && COLOR_PALETTES[colorMode].nightLift === true;
+    // Палитры D/E/F и `?look=next`: ночью краска не гаснет вместе со стенами,
+    // лист остаётся светлым (как в r06 — темнеет плита, не лист). Без `?color=`,
+    // у A/B/C и у `?look=slate` множитель 0, то есть кадр прежний.
+    const nightLift =
+      lookNext || (colorMode !== null && COLOR_PALETTES[colorMode].nightLift === true);
     lod.uNightMix.value = nightLift && lighting ? lighting.night : 0;
     // Торец hazard, светлая кромка и её линия — unlit: гасим тем же «светом дня».
     plate.setExposure(lighting ? lighting.exposure : 1);
@@ -1530,12 +1545,12 @@ export async function mountScene3d(
     lod.uWindowMix.value = windowMix;
     lod.uWindowStretch.value = stretch;
     /**
-     * `?look=next`: кромка чуть толще при близкой камере. Это НЕ новая
+     * `?look=next|slate`: кромка чуть толще при близкой камере. Это НЕ новая
      * геометрическая проходка — то же LineSegments2, та же ширина линии
      * (worldUnits: false → CSS px), только число. Цель — ~1,5 устройственных px:
      * штрих остаётся «тонким» в замере (эрозия 1 px), но читается плотнее.
      */
-    if (lookNext) {
+    if (lookStyled) {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const device =
         view.height <= LOOK_OUTLINE_NEAR_H

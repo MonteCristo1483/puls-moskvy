@@ -231,12 +231,16 @@ export function readColorModeParam(search: string): ColorMode | null {
 
 /**
  * `?look=next` — экспериментальный вид 3D-сцены: проёмы окон в ink (L* 20–24
- * вместо «стена × 0,22»), краска — редкий акцент (только верхний слой балла),
- * кромка чуть толще при близкой камере. Без флага — `null`: дефолтный кадр
+ * вместо «стена × 0,22»), цвет крыши = эпоха постройки (4 тона), кромка чуть
+ * толще при близкой камере. `?look=slate` — прошлая итерация того же вида
+ * (серо-шиферная крыша + редкий акцент). Без флага — `null`: дефолтный кадр
  * владельца не меняется ни на пиксель.
  */
-export function readLookParam(search: string): "next" | null {
-  return new URLSearchParams(search).get("look") === "next" ? "next" : null;
+export type LookMode = "next" | "slate";
+
+export function readLookParam(search: string): LookMode | null {
+  const raw = new URLSearchParams(search).get("look");
+  return raw === "next" || raw === "slate" ? raw : null;
 }
 
 // ── P3.6 · тон «стена/крыша» и фасадные окна ────────────────────────────────
