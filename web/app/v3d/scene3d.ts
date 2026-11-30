@@ -37,7 +37,7 @@ import {
 } from "./projection";
 import { createArchive, parseTile, pointInRing, ringEdgeDistance, type Building } from "./tiles";
 import { WINDOW_CELL_W, TileGeometryBuilder, buildSelectionGeometry, type TileGeometry } from "./geometry";
-import { COLOR_PALETTES, paintForColorMode, type ColorMode } from "./color-modes";
+import { COLOR_PALETTES, paintForColorMode, paintForLookNext, type ColorMode } from "./color-modes";
 import {
   areaGeometryBytes,
   buildAreaGeometry,
@@ -125,6 +125,19 @@ const SHADOW_MAP = { near: 2048, mid: 1024 };
 const SHADOW_NEAR_HEIGHT = 400;
 /** Плоский режим включаем, когда высота почти нулевая — стены не рисуем. */
 const FLAT_EPSILON = 0.02;
+/**
+ * `?look=next`: толщина кромки в УСТРОЙСТВЕННЫХ пикселях по высоте кадра.
+ * Отдельной геометрической проходки нет — меняется только `linewidth` у того
+ * же LineMaterial (worldUnits: false → ширина в CSS px), поэтому цена правки —
+ * одно число на кадр. Целимся в ~1,5 px устройства: по замеру ink-audit штрих
+ * шириной ≤ 2 px считается «тонким», а при 2 px устройственных тонкий штрих
+ * выходил 20,3 % против 12,0 % у дневных референсов (макс 17,1) — это уже
+ * перебор, потому что ink-проёмы при DPR1 сами попадают в «тонкий штрих».
+ * На DPR2 (телефон) линия уже 2 px устройства, там ширина остаётся 1 CSS px.
+ */
+const LOOK_OUTLINE_PX = { near: 1.5, mid: 1.3, far: 1 };
+const LOOK_OUTLINE_NEAR_H = 1200;
+const LOOK_OUTLINE_MID_H = 3000;
 /**
  * Бюджет тайлов кадра. До перехода на город было 40, но зум стоял на z14 и
  * на кадре города это ~3 % площади. По правилу TILE_ZOOM_STEPS самый тяжёлый
@@ -420,6 +433,13 @@ export type Scene3dOptions = {
    * Фазы 0 по хешу id, то есть утверждённый кадр байт в байт.
    */
   colorMode?: ColorMode;
+  /**
+   * `?look=next` — экспериментальный вид поверх дефолтного: проёмы окон в ink
+   * (L* 20–24 вместо «стена × 0,22»), краска — редкий акцент (только верхний
+   * слой балла, ≤ 8–12 % силуэта), кромка чуть толще при близкой камере.
+   * Не задан — утверждённый кадр владельца: ни одного изменённого пикселя.
+   */
+  look?: "next";
   onStatus?: (text: string) => void;
   onStats?: (stats: Scene3dStats) => void;
   /** Тап/клик по дому: id и свойства. Пустое место — null. */
@@ -610,6 +630,12 @@ export async function mountScene3d(
       ? options.selectionMode
       : "outline";
   const host = container;
+  /**
+   * `?look=next` — экспериментальный вид (окна в ink + редкая краска + чуть
+   * толще кромка). Без флага ни одно из этих изменений не включается: uniforms
+   * и краска остаются дефолтными, кадр байт в байт прежний.
+   */
+  const lookNext = options.look === "next";
 
   const canvas = document.createElement("canvas");
   canvas.className = "v3d-canvas";
@@ -676,6 +702,9 @@ export async function mountScene3d(
   const windowTexture = createWindowTexture();
   const { material: fillMaterial, uniforms: lod } = createFillMaterial(windowTexture);
   const { material: outlineMaterial } = createOutlineMaterial(lod, 1, 1);
+  // `?look=next`: проёмы в ink (см. materials.ts). Флаг 0 в дефолте — шейдер
+  // считает ту же формулу, что и раньше.
+  if (lookNext) lod.uWindowInk.value = 1;
   // Подсветка выбранного дома: материалы живут всё время сцены, но объекты
   // появляются только при выборе — дефолтный кадр их не рисует вовсе.
   const selectionFillMaterial = createSelectionFillMaterial();
@@ -1102,6 +1131,17 @@ export async function mountScene3d(
   /** `?color=a|b|c` — палитра домов (§1); null — утверждённый кадр без правок. */
   const colorMode: ColorMode | null = options.colorMode ?? null;
 
+  /**
+   * Резолвер краски дома: `?look=next` важнее `?color=` (редкий акцент уже
+   * включает свою легенду — один тон и порог), иначе палитра §1, иначе
+   * `undefined` — палитра Фазы 0 по хешу id, то есть утверждённый кадр.
+   */
+  const paintFor = lookNext
+    ? paintForLookNext
+    : colorMode !== null
+      ? (building: Building) => paintForColorMode(colorMode, building)
+      : undefined;
+
   const startFetch = (entry: TileEntry) => {
     entry.state = "fetch";
     inFlight++;
@@ -1144,9 +1184,7 @@ export async function mountScene3d(
         timings.parse.push(entry.parseMs);
         entry.buildings = buildings;
         entry.count = buildings.length;
-        entry.builder = new TileGeometryBuilder(
-          colorMode ? (building) => paintForColorMode(colorMode, building) : undefined,
-        );
+        entry.builder = new TileGeometryBuilder(paintFor);
         entry.state = "build";
       })
       .catch((error) => {
@@ -1345,6 +1383,8 @@ export async function mountScene3d(
   let windowPx = 0;
   let windowPxEff = 0;
   let windowStretch = 1;
+  /** Текущая толщина кромки, CSS px: в дефолте всегда 1 (утверждённый кадр). */
+  let outlineWidth = 1;
   let platePx = 0;
   let hazardPx = 0;
 
@@ -1478,6 +1518,26 @@ export async function mountScene3d(
     lod.uHeightMix.value = heightMix;
     lod.uWindowMix.value = windowMix;
     lod.uWindowStretch.value = stretch;
+    /**
+     * `?look=next`: кромка чуть толще при близкой камере. Это НЕ новая
+     * геометрическая проходка — то же LineSegments2, та же ширина линии
+     * (worldUnits: false → CSS px), только число. Цель — ~1,5 устройственных px:
+     * штрих остаётся «тонким» в замере (эрозия 1 px), но читается плотнее.
+     */
+    if (lookNext) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const device =
+        view.height <= LOOK_OUTLINE_NEAR_H
+          ? LOOK_OUTLINE_PX.near
+          : view.height <= LOOK_OUTLINE_MID_H
+            ? LOOK_OUTLINE_PX.mid
+            : LOOK_OUTLINE_PX.far;
+      const nextOutlineWidth = Math.min(3, Math.max(1, device / dpr));
+      if (nextOutlineWidth !== outlineWidth) {
+        outlineWidth = nextOutlineWidth;
+        outlineMaterial.linewidth = nextOutlineWidth;
+      }
+    }
     // Ширина дорог: минимум в CSS px, чтобы лента не тонула на дальнем LOD.
     const worldPerPx = view.height / Math.max(1, height);
     roadUniforms.uMinHalfBody.value = ROAD_MIN_PX.halfBody * worldPerPx;
