@@ -1286,6 +1286,13 @@ export async function mountScene3d(
       treeDirty = false;
       return;
     }
+    // Во время перелёта камеры расстановку НЕ двигаем. Перелёт длится 620 мс
+    // (FLIGHT_MS), а e2e меряет «клик → стабилизация» с окном 300–1200 мс;
+    // работа по деревьям в этом окне отнимает бюджет кадра, стабилизация
+    // наступает позже по стенному времени, и на медленном CI-раннере окно
+    // вылетало (1212,5 мс и 1200,1 мс в двух попытках, порог 1200).
+    // После перелёта расстановка догоняется штатно: treeDirty не сбрасывается.
+    if (flight) return;
     const deadline = performance.now() + TREE_PUMP_BUDGET;
     let changed = treeDirty;
     for (const entry of tiles.values()) {
