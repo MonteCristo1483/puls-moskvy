@@ -19,8 +19,10 @@ import { SCENE_URL, waitForScene } from "./scene3d-common";
 //
 // Пиксели считаем тем же способом, что в существующих спеках: скриншот →
 // base64 → Image + canvas 2d в самой странице (v2-plate.spec.ts, v2-palette).
-// Фикстура контрольных точек снята с кадра ПРОШЛОГО блока (сборка до правки
-// света), поэтому тест 2 ловит именно сдвиг утверждённого вида.
+// Фикстура контрольных точек задана долями bbox канваса (u,v ∈ 0..1), а не
+// страничными px: смена раскладки (после #101 канвас занял весь экран 390×844,
+// кадр стал крупнее) не сдвигает точки на другие объекты. Значения сняты с
+// канонного кадра этой сборки, поэтому тесты 2 и 3 стерегут именно его.
 
 const SHOTS_DIR = join(process.cwd(), "shots", "p36h");
 const BASELINE_PATH = join(process.cwd(), "e2e", "fixtures", "scene3d-light-baseline.json");
@@ -31,7 +33,7 @@ type Box = { x: number; y: number; width: number; height: number };
 type Baseline = {
   viewport: { width: number; height: number; dpr: number };
   tolerance: number;
-  points: { x: number; y: number; rgb: Rgb; kind: string }[];
+  points: { u: number; v: number; rgb: Rgb; kind: string }[];
 };
 
 type SceneWin = {
@@ -54,6 +56,18 @@ async function canvasBox(page: Page): Promise<Box> {
   const box = await page.locator("[data-v3d-canvas]").boundingBox();
   expect(box, "канвас сцены не найден").not.toBeNull();
   return box as Box;
+}
+
+/**
+ * Доли bbox канваса (u,v из фикстуры) → страничные CSS px этого кадра.
+ * Замер привязан к кадру, а не к раскладке: камера/высота полосы могут
+ * меняться, точки остаются на тех же объектах (земля, крыши).
+ */
+function pointsOnCanvas(box: Box, points: { u: number; v: number }[]): { x: number; y: number }[] {
+  return points.map(({ u, v }) => ({
+    x: box.x + box.width * u,
+    y: box.y + box.height * v,
+  }));
 }
 
 /** Клип для пиксельных чисел: без поиска, выносок, дока и шкалы. */
@@ -458,12 +472,17 @@ test.describe("время суток в 3D-сцене (?t= и таймлайн)"
     const noonBox = await canvasBox(page);
     const noonPng = await shot(page, noonBox);
 
-    const points = baseline.points.map(({ x, y }) => ({ x, y }));
+    const points = pointsOnCanvas(defaultBox, baseline.points);
     const defaultValues = await pixelsAt(page, defaultPng, points, defaultBox);
-    const noonValues = await pixelsAt(page, noonPng, points, noonBox);
+    const noonValues = await pixelsAt(
+      page,
+      noonPng,
+      pointsOnCanvas(noonBox, baseline.points),
+      noonBox,
+    );
 
     console.log(
-      "[time] контрольные точки (ожидание из фикстуры прошлого блока → дефолт / 12:00):",
+      "[time] контрольные точки (ожидание фикстуры → дефолт / 12:00):",
     );
     baseline.points.forEach((point, index) => {
       const inDefault = defaultValues[index];
@@ -471,19 +490,15 @@ test.describe("время суток в 3D-сцене (?t= и таймлайн)"
       const dDefault = maxChannelDelta(point.rgb, inDefault);
       const dNoon = maxChannelDelta(point.rgb, inNoon);
       console.log(
-        `  ${point.kind} (${point.x},${point.y}): ${point.rgb.join("/")} → ` +
+        `  ${point.kind} (u ${point.u}, v ${point.v}): ${point.rgb.join("/")} → ` +
           `${inDefault.join("/")} (Δ${dDefault}) / ${inNoon.join("/")} (Δ${dNoon})`,
       );
-      expect(dDefault, `дефолт: ${point.kind} (${point.x},${point.y})`).toBeLessThanOrEqual(
-        baseline.tolerance,
-      );
-      expect(dNoon, `12:00: ${point.kind} (${point.x},${point.y})`).toBeLessThanOrEqual(
-        baseline.tolerance,
-      );
+      expect(dDefault, `дефолт: ${point.kind}`).toBeLessThanOrEqual(baseline.tolerance);
+      expect(dNoon, `12:00: ${point.kind}`).toBeLessThanOrEqual(baseline.tolerance);
       // И дефолт с полуднем совпадают между собой на этих точках.
       expect(
         maxChannelDelta(inDefault, inNoon),
-        `дефолт ↔ 12:00: ${point.kind} (${point.x},${point.y})`,
+        `дефолт ↔ 12:00: ${point.kind}`,
       ).toBeLessThanOrEqual(baseline.tolerance);
     });
 
@@ -550,10 +565,10 @@ test.describe("время суток в 3D-сцене (?t= и таймлайн)"
     expect(Math.abs(backLuma - beforeLuma), "«Сейчас» вернуло дневной кадр").toBeLessThanOrEqual(5);
 
     // И это именно утверждённый кадр, а не «похожий по яркости»: контрольные
-    // точки неба/земли/крыши совпадают с фикстурой прошлого блока.
+    // точки неба/земли/крыши совпадают с фикстурой канонного кадра.
     const fullBox = await canvasBox(page);
     const fullPng = await shot(page, fullBox);
-    const controlPoints = baseline.points.map(({ x, y }) => ({ x, y }));
+    const controlPoints = pointsOnCanvas(fullBox, baseline.points);
     const values = await pixelsAt(page, fullPng, controlPoints, fullBox);
     values.forEach((value, index) => {
       expect(

@@ -20,23 +20,19 @@ import { V2_SKIN } from "../app/v2/app/skin-v2";
 //      расхождений, слоя `buildings-facade` в v1 нет;
 //   2. слой `buildings-facade`: minzoom 16, фильтр высоты ≥12 м (кап 150, как
 //      у ink), 3 текстуры 256², pattern без градиента;
-//   3. тон `soft` (только `?tone=soft`): стена #E2E0D7 и крыша #F1EEE5 на
-//      кадре z16,5 — каждый ±6, разница между ними ≥6 уровней;
-//   4. тон `hard` (по умолчанию, решение владельца): стена #D8D6CC и крыша
-//      #F6F3EA — те же допуски;
-//   5. окна: в кадре z16,5 тёмных пикселей и дисперсии на фасаде больше, чем
-//      при `?windows=off` (числа в отчёте);
-//   6. z15,9: слоя окон нет (`queryRenderedFeatures` = 0), z16,5 — ≤150 домов;
-//   7. на крыше окон нет: пиксель крыши ±6 к тону крыши, тёмных ≤1 %;
-//   8. норма кадра: тач ≥44, кегль ≥12, контраст ≥4,5:1, кислота ≤5 %,
+//   3. z15,9: слоя окон нет (`queryRenderedFeatures` = 0), z16,5 — ≤150 домов;
+//   4. на крыше окон нет: пиксель крыши ±6 к тону крыши, тёмных ≤1 %;
+//   5. норма кадра: тач ≥44, кегль ≥12, контраст ≥4,5:1, кислота ≤5 %,
 //      прокрутки нет, свой JS маршрута ≤250 КБ gzip;
-//   9. перф (только PERF=1, аппаратный Chromium): зум 15↔17 и пан — p95 ≤33 мс,
+//   6. перф (только PERF=1, аппаратный Chromium): зум 15↔17 и пан — p95 ≤33 мс,
 //      fps ≥30; по умолчанию skipped;
-//  10. кадры: tone-soft, tone-hard, windows, desktop, off.
+//   7. кадры: tone-soft, tone-hard, windows, desktop, off.
 //
-// Пиксели стен/крыш меряются семантически: точки стен — `queryRenderedFeatures`
-// по слою `buildings` (footprint), крыши — разница кадров «с плитой крыши» и
-// «без неё». Это не «похоже на тон», а конкретные фичи и конкретное покрытие.
+// Цвет стены и тёмные пиксели окон меряются в 3D-спеке `v3d-facade.spec.ts`:
+// на плоском плане фасада нет, мерить там нечего (решение владельца 2026-12-02).
+//
+// Пиксели крыш меряются семантически: разница кадров «с плитой крыши» и
+// «без неё». Это не «похоже на тон», а конкретное покрытие.
 const WEB_ROOT = process.cwd();
 const SHOTS_DIR = join(WEB_ROOT, "shots");
 const FIXTURE = join(WEB_ROOT, "e2e", "fixtures", "v1-style-baseline.json");
@@ -635,129 +631,11 @@ test.describe("слой фасада", () => {
   });
 });
 
-// --- 3–4. Тон стены/крыши --------------------------------------------------
-for (const tone of ["soft", "hard"] as const) {
-  const expected = TONES[tone];
-  const url = tone === V2_DEFAULT_TONE ? "v2/app/" : `v2/app/?tone=${tone}`;
-  test.describe(`тон ${tone}`, () => {
-    test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-
-    test(`${tone === "soft" ? "3" : "4"}. стена ${expected.wall} и крыша ${expected.roof}: ±6, разница ≥6`, async ({
-      page,
-    }) => {
-      test.setTimeout(300_000);
-      await page.goto(url);
-      await waitForMap(page);
-      await setView(page, 16.5);
-      const frame = await measureFacade(page);
-      if (!frame.wall.modal || !frame.roof.modal) {
-        throw new Error("кадр пуст: нет ни стен, ни крыш");
-      }
-      const wall = frame.wall.modal;
-      const roof = frame.roof.modal;
-      console.log(
-        `[facade] ${tone}: стена ${hexOf(wall)} (мода ${frame.wall.modalShare.toFixed(1)} %, ` +
-          `точек ${frame.wallPoints}), крыша ${hexOf(roof)} (мода ${frame.roof.modalShare.toFixed(1)} %, ` +
-          `точек ${frame.roofPoints}), разница ${delta(wall, roof)}`,
-      );
-
-      expect(frame.wallPoints, "точек на стенах").toBeGreaterThan(400);
-      expect(frame.roofPoints, "точек на крышах").toBeGreaterThan(400);
-      expect(
-        delta(wall, rgbOf(expected.wall)),
-        `стена ${hexOf(wall)} vs ${expected.wall}`,
-      ).toBeLessThanOrEqual(6);
-      expect(
-        delta(roof, rgbOf(expected.roof)),
-        `крыша ${hexOf(roof)} vs ${expected.roof}`,
-      ).toBeLessThanOrEqual(6);
-      expect(delta(wall, roof), "разница стены и крыши").toBeGreaterThanOrEqual(6);
-      expect(frame.wall.modalShare, "стена — одна краска").toBeGreaterThan(30);
-      expect(frame.roof.modalShare, "крыша — одна краска").toBeGreaterThan(70);
-
-      // Палитра того же тона живёт в движке.
-      const paintedWall = await page.evaluate(
-        () =>
-          (window as unknown as MapWin).__map?.getPaintProperty(
-            "buildings",
-            "fill-extrusion-color",
-          ),
-      );
-      expect(JSON.stringify(paintedWall), "стена в краске слоя").toContain(
-        expected.wall.toUpperCase(),
-      );
-    });
-  });
-}
-
-// --- 5. Окна на фасаде против windows=off ----------------------------------
-test.describe("фасадные окна", () => {
-  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-
-  test("5. окна видны: тёмных пикселей и дисперсии больше, чем при ?windows=off", async ({
-    page,
-  }) => {
-    test.setTimeout(360_000);
-    await page.goto("v2/app/");
-    await waitForMap(page);
-    await setView(page, 16.5);
-    const on = await measureFacade(page);
-    console.log(
-      `[facade] окна ВКЛ: точек стены ${on.wallPoints}, тёмных ${on.wall.dark} ` +
-        `(${on.wall.darkShare.toFixed(2)} %), дисперсия яркости ${on.wall.variance.toFixed(0)}`,
-    );
-
-    const facadeCount = await page.evaluate(
-      (layerId) => {
-        const map = (window as unknown as MapWin).__map;
-        if (!map) throw new Error("карты нет");
-        const features = map.queryRenderedFeatures({ layers: [layerId] });
-        return {
-          rendered: features.length,
-          unique: new Set(features.map((f) => String(f.id ?? "?"))).size,
-        };
-      },
-      FACADE_LAYER_ID,
-    );
-    console.log(
-      `[facade] z16,5: домов с окнами ${facadeCount.unique} (фич ${facadeCount.rendered})`,
-    );
-    expect(facadeCount.unique, "домов с окнами на z16,5").toBeGreaterThan(0);
-    expect(facadeCount.unique, "кап 150 домов в кадре").toBeLessThanOrEqual(150);
-
-    // Та же камера, но слой окон не создаётся вовсе.
-    await page.goto("v2/app/?windows=off");
-    await waitForMap(page);
-    await setView(page, 16.5);
-    const off = await measureFacade(page);
-    console.log(
-      `[facade] окна ВЫКЛ: точек стены ${off.wallPoints}, тёмных ${off.wall.dark} ` +
-        `(${off.wall.darkShare.toFixed(2)} %), дисперсия яркости ${off.wall.variance.toFixed(0)}`,
-    );
-    const layerGone = await page.evaluate(
-      (layerId) => Boolean((window as unknown as MapWin).__map?.getLayer(layerId)),
-      FACADE_LAYER_ID,
-    );
-    expect(layerGone, "при ?windows=off слоя нет").toBe(false);
-
-    expect(on.wall.dark, "тёмных пикселей с окнами").toBeGreaterThan(off.wall.dark + 100);
-    expect(on.wall.darkShare, "доля тёмных пикселей").toBeGreaterThan(
-      off.wall.darkShare + 1,
-    );
-    expect(on.wall.variance, "дисперсия яркости фасада").toBeGreaterThan(
-      off.wall.variance * 1.1,
-    );
-    // Окна тёмные, но не чёрные: тон окна выведен из тона стены.
-    const wallTone = on.wall.modal as [number, number, number];
-    expect(wallTone[0], "стена светлее окна").toBeGreaterThan(150);
-  });
-});
-
-// --- 6. Z-порог окон -------------------------------------------------------
+// --- 3. Z-порог окон -------------------------------------------------------
 test.describe("порог окон z16", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("6. z15,9 — 0 фич фасада; z16,5 — слой есть", async ({ page }) => {
+  test("3. z15,9 — 0 фич фасада; z16,5 — слой есть", async ({ page }) => {
     test.setTimeout(300_000);
     await page.goto("v2/app/");
     await waitForMap(page);
@@ -786,11 +664,11 @@ test.describe("порог окон z16", () => {
   });
 });
 
-// --- 7. На крыше окон нет --------------------------------------------------
+// --- 4. На крыше окон нет --------------------------------------------------
 test.describe("крыша без окон", () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
-  test("7. пиксель крыши ±6 к тону крыши, тёмных на крыше ≤1 %", async ({ page }) => {
+  test("4. пиксель крыши ±6 к тону крыши, тёмных на крыше ≤1 %", async ({ page }) => {
     test.setTimeout(300_000);
     await page.goto("v2/app/");
     await waitForMap(page);
@@ -809,14 +687,14 @@ test.describe("крыша без окон", () => {
   });
 });
 
-// --- 8. Перф (только PERF=1, аппаратный WebGL) -----------------------------
+// --- 5. Перф (только PERF=1, аппаратный WebGL) -----------------------------
 test.describe("перф", () => {
   test.skip(
     !process.env.PERF,
     "перф — только по PERF=1: CI-растеризатор (SwiftShader) не меряет приложение",
   );
 
-  test("8. перф фасада: зум 15↔17 и пан — p95 ≤33 мс, fps ≥30 (GPU-Chromium)", async ({
+  test("5. перф фасада: зум 15↔17 и пан — p95 ≤33 мс, fps ≥30 (GPU-Chromium)", async ({
     baseURL,
   }) => {
     test.setTimeout(300_000);
@@ -921,11 +799,11 @@ test.describe("перф", () => {
   });
 });
 
-// --- 9. Норма кадра --------------------------------------------------------
+// --- 6. Норма кадра --------------------------------------------------------
 test.describe("норма кадра", () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
-  test("9. тач ≥44, кегль ≥12, контраст ≥4,5:1, кислота ≤5 %, без прокрутки, JS ≤250 КБ", async ({
+  test("6. тач ≥44, кегль ≥12, контраст ≥4,5:1, кислота ≤5 %, без прокрутки, JS ≤250 КБ", async ({
     page,
   }) => {
     test.setTimeout(240_000);
@@ -1029,11 +907,11 @@ test.describe("норма кадра", () => {
   });
 });
 
-// --- 10. Кадры -------------------------------------------------------------
+// --- 7. Кадры --------------------------------------------------------------
 test.describe("кадры", () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
-  test("10. v2-facade-tone-soft/hard/windows/desktop/off", async ({ page }) => {
+  test("7. v2-facade-tone-soft/hard/windows/desktop/off", async ({ page }) => {
     test.setTimeout(360_000);
     mkdirSync(SHOTS_DIR, { recursive: true });
 
@@ -1066,8 +944,8 @@ test.describe("кадры", () => {
   });
 });
 
-// --- 11. Связка констант ---------------------------------------------------
-test("11. связка: тон по умолчанию hard, окна включены, тона из задания", () => {
+// --- 8. Связка констант ----------------------------------------------------
+test("8. связка: тон по умолчанию hard, окна включены, тона из задания", () => {
   expect(V2_DEFAULT_TONE, "тон по умолчанию").toBe("hard");
   expect(V2_TONES.soft.wall.toUpperCase()).toBe("#E2E0D7");
   expect(V2_TONES.soft.roof.toUpperCase()).toBe("#F1EEE5");

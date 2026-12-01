@@ -72,6 +72,7 @@ export default function AppScreen() {
         <section
           className="v2app-island v2app-island--tl"
           data-v2-telemetry="1"
+          data-v2-perf={perf ? "1" : undefined}
           aria-label="Телеметрия города"
         >
           {/* P3.6d: под ?perf=1 место в шапке важнее бренда — HUD с числами. */}
