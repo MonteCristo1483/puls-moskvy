@@ -33,6 +33,14 @@ body:has(.v2app) {
   font-size: 16px;
   line-height: 1.25;
   -webkit-font-smoothing: antialiased;
+
+  /* Пакет 2: бумажный хром для ночи (`data-scene-tone="dark"`). Значения —
+     канон: бумага #F2F1EC, чернила #0B0B0C, линия #E5E3DC (светлее токена
+     --v2-line, поэтому отдельный токен), muted #5A5A58 (6,11:1 на бумаге). */
+  --v2-chrome-paper: #f2f1ec;
+  --v2-chrome-ink: #0b0b0c;
+  --v2-chrome-line: #e5e3dc;
+  --v2-chrome-muted: #5a5a58;
 }
 
 .v2app button {
@@ -747,6 +755,90 @@ body:has(.v2app) {
   background: var(--v2-ink);
   color: var(--v2-paper);
   font: 400 12px/1.4 var(--v2-mono);
+}
+
+/* --- 10a. Пакет 2: ночной хром — инверсия полярности ---------------------- */
+/*
+   `data-scene-tone="dark"` ставит AppScreen по высоте Солнца (scene-tone.ts,
+   порог 0°: Солнце ниже горизонта — ночь). День остаётся как был: чёрные
+   острова, бумажный текст. Ночь — бумажный хром: фон #F2F1EC, текст #0B0B0C,
+   линия #E5E3DC, muted #5A5A58 (6,11:1 на бумаге). Меняются только переменные
+   хрома, поэтому канвас, лист карточки и плита (свои токены) не краснеют
+   и не перекрашиваются. Непрозрачно: без backdrop-filter и mix-blend-mode.
+   Сообщения (`toast`, `fatal`) остаются чёрными — это плашки поверх карты.
+*/
+.v2app-bar,
+.v2app-search,
+.v2app-legend,
+.v2app-dock,
+.v2app-timeline,
+.v2app-toast,
+.v2app-fatal {
+  transition:
+    background-color var(--motion-slow),
+    color var(--motion-slow),
+    border-color var(--motion-slow);
+}
+
+/* Подписи и кнопки внутри хрома меняют цвет наследованием — переход нужен и им,
+   иначе фон плывёт 240 мс, а текст переключается ступенькой. */
+.v2app-bar *,
+.v2app-search *,
+.v2app-legend *,
+.v2app-dock *,
+.v2app-timeline * {
+  transition:
+    background-color var(--motion-slow),
+    color var(--motion-slow),
+    border-color var(--motion-slow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2app-bar,
+  .v2app-search,
+  .v2app-legend,
+  .v2app-dock,
+  .v2app-timeline,
+  .v2app-toast,
+  .v2app-fatal,
+  .v2app-bar *,
+  .v2app-search *,
+  .v2app-legend *,
+  .v2app-dock *,
+  .v2app-timeline * {
+    transition: none;
+  }
+}
+
+.v2app[data-scene-tone="dark"] .v2app-bar,
+.v2app[data-scene-tone="dark"] .v2app-search,
+.v2app[data-scene-tone="dark"] .v2app-legend,
+.v2app[data-scene-tone="dark"] .v2app-dock,
+.v2app[data-scene-tone="dark"] .v2app-timeline {
+  /* `color` задан явно: у контейнеров он наследуется от `.v2app` уже
+     вычисленным (#F5F5F2), и переопределение переменной до него не доходит. */
+  color: var(--v2-paper);
+  --v2-panel: var(--v2-chrome-paper);
+  --v2-bg: var(--v2-chrome-paper);
+  --v2-paper: var(--v2-chrome-ink);
+  --v2-ink: var(--v2-chrome-paper);
+  --v2-line: var(--v2-chrome-line);
+  --v2-muted: var(--v2-chrome-muted);
+}
+
+/* Линия #E5E3DC на бумаге даёт 1,14:1 — у рамки острова это норма, у кнопок
+   и переключателя нет: тач-цель 44 px обязана читаться, поэтому чернила. */
+.v2app[data-scene-tone="dark"] .v2app-pill,
+.v2app[data-scene-tone="dark"] .v2app-now,
+.v2app[data-scene-tone="dark"] .v2app-switch {
+  border-color: var(--v2-chrome-ink);
+}
+
+/* Кислота остаётся на триггере и заливке переключателя (площадь не растёт),
+   но текстом на бумаге не читается: подпись часа и шеврон — чернила. */
+.v2app[data-scene-tone="dark"] .v2app-timeline__readout,
+.v2app[data-scene-tone="dark"] .v2app-pill__chevron {
+  color: var(--v2-chrome-ink);
 }
 
 /* --- 11. Бумажный лист (?sheet=marks|full) — только DOM ------------------- */
