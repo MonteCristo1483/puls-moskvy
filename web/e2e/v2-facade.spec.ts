@@ -104,11 +104,11 @@ const TOKENS = {
   bg: "#0B0B0C",
   panel: "#121214",
   line: "#2E2E30",
-  paper: "#F5F5F2",
+  paper: "#F2F1EC",
   ink: "#0B0B0C",
   muted: "#8F8F91",
-  acid: "#BFE21A",
-  danger: "#E21E28",
+  acid: "#C9E52E",
+  danger: "#E0222A",
 } as const;
 
 function rgbOf(hex: string): [number, number, number] {
@@ -1080,7 +1080,7 @@ test("11. связка: тон по умолчанию hard, окна включ
     "#F6F3EA",
   );
   expect(V2_PALETTE.selectedMid.toUpperCase(), "выбранный дом — кислота").toBe(
-    "#BFE21A",
+    "#C9E52E",
   );
   expect(V2_SKIN.facadeWindows, "окна в v2 включены по умолчанию").toBe(true);
   expect(FACADE_MIN_ZOOM, "порог окон").toBe(16);

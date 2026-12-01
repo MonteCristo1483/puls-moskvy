@@ -35,10 +35,10 @@ const TOKENS = {
   bg: "#0B0B0C",
   panel: "#121214",
   line: "#2E2E30",
-  paper: "#F5F5F2",
+  paper: "#F2F1EC",
   ink: "#0B0B0C",
-  acid: "#BFE21A",
-  sheetPaper: "#F5F5F2",
+  acid: "#C9E52E",
+  sheetPaper: "#F2F1EC",
   sheetFrame: "#2E2E30",
   cropInk: "#0B0B0C",
 } as const;
@@ -339,11 +339,11 @@ test.describe("v2 · бумажный лист (?sheet=off|marks|full)", () => {
     expect(Math.abs(stage.width - FIELD_PX * 2 - canvas.width), "поле справа").toBeLessThanOrEqual(1);
     expect(Math.abs(stage.height - FIELD_PX * 2 - canvas.height), "поле снизу").toBeLessThanOrEqual(1);
 
-    // Поле — именно бумага #F5F5F2, а не просвет фона: и по стилю сцены,
+    // Поле — именно бумага #F2F1EC, а не просвет фона: и по стилю сцены,
     // и по НАСТОЯЩИМ пикселям кадра в верхней и левой полосе поля.
     await expect(page.locator(".v2app-stage")).toHaveCSS(
       "background-color",
-      "rgb(245, 245, 242)",
+      "rgb(242, 241, 236)",
     );
     const png = await page.screenshot();
     const bandTop = await pixelAt(page, png, 100, stage.y + 5);
@@ -418,7 +418,7 @@ test.describe("v2 · бумажный лист (?sheet=off|marks|full)", () => {
     console.log(`[sheet] full: метки ${tagText.join("/")}`);
     expect(tagText, "метки листа").toEqual(["A", "B"]);
     await expect(tags.first()).toHaveCSS("font-size", "12px");
-    await expect(tags.first()).toHaveCSS("background-color", "rgb(245, 245, 242)");
+    await expect(tags.first()).toHaveCSS("background-color", "rgb(242, 241, 236)");
     await expect(tags.first()).toHaveCSS("color", "rgb(11, 11, 12)");
 
     // Плашка масштаба: моно 12 px, бумага/чернила, внизу слева.
@@ -426,7 +426,7 @@ test.describe("v2 · бумажный лист (?sheet=off|marks|full)", () => {
     await expect(scale).toHaveCount(1);
     await expect(scale).toHaveText("1:12 500 · Z 14,4");
     await expect(scale).toHaveCSS("font-size", "12px");
-    await expect(scale).toHaveCSS("background-color", "rgb(245, 245, 242)");
+    await expect(scale).toHaveCSS("background-color", "rgb(242, 241, 236)");
     await expect(scale).toHaveCSS("color", "rgb(11, 11, 12)");
     const scaleBox = await scale.boundingBox();
     expect(scaleBox?.x, "плашка у левой кромки").toBeLessThan(stage.width / 2);
@@ -455,9 +455,11 @@ test.describe("v2 · бумажный лист (?sheet=off|marks|full)", () => {
       .poll(async () => (await geometry(page)).canvas?.height ?? 0, { timeout: 30_000 })
       .toBeGreaterThan(0);
 
+    // Блок 3: карта — весь экран, острова плавают поверх, полос хрома в
+    // сцене нет. Вычитаем только поля листа.
     const bands = await chromeBands(page);
     const phone = await geometry(page);
-    const expectedHeight = 844 - bands - FIELD_PX * 2;
+    const expectedHeight = 844 - FIELD_PX * 2;
     console.log(
       `[sheet] 390×844: полосы ${bands} px, поле ${FIELD_PX * 2} px, ` +
         `ожидание ${expectedHeight} px, факт ${phone.canvas?.height.toFixed(1)} px ` +
@@ -470,15 +472,17 @@ test.describe("v2 · бумажный лист (?sheet=off|marks|full)", () => {
     expect(Math.abs((phone.glCanvas?.height ?? 0) - (phone.canvas?.height ?? 0)), "GL-канвас, высота").toBeLessThanOrEqual(1);
     expect(Math.abs((phone.glCanvas?.width ?? 0) - (phone.canvas?.width ?? 0)), "GL-канвас, ширина").toBeLessThanOrEqual(1);
 
-    // Док 56 и таймлайн 64 стоят там же, где в `off`.
+    // Футер-остров (Блок 3): 118 px у нижнего края (bottom 16 px) — рамка 1 +
+    // тики 8 + таймлайн 64 + строка 44 + рамка 1. Таймлайн — после рамки и тиков.
+    // Не сдвинут листом: лист меняет только поля карты.
     console.log(
-      `[sheet] 390×844: док ${phone.dock?.height} px в y=${Math.round(phone.dock?.y ?? 0)}, ` +
+      `[sheet] 390×844: футер ${phone.dock?.height} px в y=${Math.round(phone.dock?.y ?? 0)}, ` +
         `таймлайн ${phone.timeline?.height} px в y=${Math.round(phone.timeline?.y ?? 0)}`,
     );
-    expect(phone.dock?.height, "док, высота").toBe(56);
-    expect(phone.dock?.y, "док, позиция").toBe(788);
+    expect(phone.dock?.height, "футер, высота").toBe(118);
+    expect(phone.dock?.y, "футер, позиция").toBe(710);
     expect(phone.timeline?.height, "таймлайн, высота").toBe(64);
-    expect(phone.timeline?.y, "таймлайн, позиция").toBe(724);
+    expect(phone.timeline?.y, "таймлайн, позиция").toBe(719);
 
     // Без прокрутки и без обрезки: канвас целиком внутри сцены.
     const scroll = await page.evaluate(() => ({
@@ -510,7 +514,7 @@ test.describe("v2 · бумажный лист (?sheet=off|marks|full)", () => {
     );
     expect(Math.abs((desktop.canvas?.x ?? 0) - (desktop.stage?.x ?? 0) - FIELD_PX), "поле слева (1440)").toBeLessThanOrEqual(1);
     expect(Math.abs((desktop.canvas?.y ?? 0) - (desktop.stage?.y ?? 0) - FIELD_PX), "поле сверху (1440)").toBeLessThanOrEqual(1);
-    expect(Math.abs((desktop.canvas?.height ?? 0) - (900 - desktopBands - FIELD_PX * 2)), "канвас, высота (1440)").toBeLessThanOrEqual(2);
+    expect(Math.abs((desktop.canvas?.height ?? 0) - (900 - FIELD_PX * 2)), "канвас, высота (1440)").toBeLessThanOrEqual(2);
     const desktopScroll = await page.evaluate(() => ({
       scrollHeight: document.documentElement.scrollHeight,
       scrollWidth: document.documentElement.scrollWidth,

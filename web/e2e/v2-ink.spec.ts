@@ -29,13 +29,13 @@ import { V2_SKIN } from "../app/v2/app/skin-v2";
 //   3. базовый контур `buildings-contour` (fill-outline #2E2E30) с z12,5 до
 //      maxzoom 16: на z14,9 фичи есть, на z12,4 — 0; с z16 слой снят стилем;
 //      ink на z14,5–16 частично прозрачен, ниже z14,5 — 0 фич;
-//   4. стройки v2 — плоская краска: line-blur 0, ширина 1, цвет #E21E28,
+//   4. стройки v2 — плоская краска: line-blur 0, ширина 1, цвет #E0222A,
 //      непрозрачность 1 (читаем getPaintProperty у всех line-слоёв redzones);
 //   5. маршруты и изохроны в кадре v2 — visibility: none; маршруты остаются
 //      ручным чипом панели (паритет с v1, закреплён в v2-app.spec.ts), изохроны
 //      в v2 не включаются вовсе;
 //   6. плашка POI v2 — квадрат: читаем настоящий растр иконки через getImage:
-//      углы непрозрачны (радиус 0), рамка чёрная, бумага #F5F5F2;
+//      углы непрозрачны (радиус 0), рамка чёрная, бумага #F2F1EC;
 //   7. частиц ветра в v2 нет: canvas-атмосферы (`data-atmosphere`) ноль, при
 //      этом чип «Погода и ветер» в панели остаётся;
 //   8. перф (только PERF=1, аппаратный Chromium): rAF 2,5 с на зуме 15↔17 и на
@@ -119,11 +119,11 @@ const TOKENS = {
   bg: "#0B0B0C",
   panel: "#121214",
   line: "#2E2E30",
-  paper: "#F5F5F2",
+  paper: "#F2F1EC",
   ink: "#0B0B0C",
   muted: "#8F8F91",
-  acid: "#BFE21A",
-  danger: "#E21E28",
+  acid: "#C9E52E",
+  danger: "#E0222A",
 } as const;
 
 async function waitForMap(page: Page): Promise<void> {
@@ -473,7 +473,7 @@ test.describe("чернильные контуры", () => {
 test.describe("стройки v2", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("5. redzones без blur: line-blur 0, ширина 1, цвет #E21E28, opacity 1", async ({
+  test("5. redzones без blur: line-blur 0, ширина 1, цвет #E0222A, opacity 1", async ({
     page,
   }) => {
     test.setTimeout(240_000);
@@ -596,7 +596,7 @@ test.describe("маршруты и изохроны v2", () => {
 test.describe("плашка POI v2", () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
-  test("7. растр иконки: прямоугольник с бумагой #F5F5F2 и чёрной рамкой", async ({
+  test("7. растр иконки: прямоугольник с бумагой #F2F1EC и чёрной рамкой", async ({
     page,
   }) => {
     test.setTimeout(240_000);
@@ -636,8 +636,8 @@ test.describe("плашка POI v2", () => {
         frameTop: at(Math.floor(width / 2), 0),
         // Бумага: угол внутри рамки, далеко от глифа в центре.
         paper: at(Math.round(width * 0.2), Math.round(height * 0.2)),
-        paperHex: "#F5F5F2",
-        isPaper: near(at(Math.round(width * 0.2), Math.round(height * 0.2)), "#F5F5F2"),
+        paperHex: "#F2F1EC",
+        isPaper: near(at(Math.round(width * 0.2), Math.round(height * 0.2)), "#F2F1EC"),
       };
     });
 
@@ -658,7 +658,7 @@ test.describe("плашка POI v2", () => {
     }
     // Рамка — чернила (не белая обводка капли v1).
     expect(Math.max(image.frameTop[0], image.frameTop[1], image.frameTop[2])).toBeLessThanOrEqual(60);
-    // Бумага плашки — #F5F5F2, не белый круг и не подложка.
+    // Бумага плашки — #F2F1EC, не белый круг и не подложка.
     expect(image.isPaper, `бумага плашки ${image.paperHex}`).toBe(true);
   });
 });

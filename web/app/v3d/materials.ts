@@ -17,8 +17,10 @@ import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { FLOOR_H, WINDOW_CELL_W } from "./geometry";
 import { SUN_BASE_Y, SUN_DIR } from "./terrain";
 
-export const INK = "#1A1917";
-export const PAPER = "#F5F2ED";
+// CANON.md §II.1: чернила `#0B0B0C`, бумага/поле `#F2F1EC` — те же значения, что
+// в 2D (`v2/app/palette-v2.ts`). Раньше: #1A1917 и #F5F2ED — рассинхрон.
+export const INK = "#0B0B0C";
+export const PAPER = "#F2F1EC";
 
 /**
  * `?look=next`: цвет проёма окна (линейный, до света). Нейтральный #353535 —
@@ -33,7 +35,8 @@ export const WINDOW_CELL_INK = "#353535";
  * `v2/app/palette-v2.ts`). Один цвет и для контура, и для заливки: владелец
  * читает выбор как «лайм-цель» и в 2D.
  */
-export const SELECTION_ACID = "#D4EF4E";
+// CANON.md §II.1 `#C9E52E` — тот же акцент, что `ACID` в 2D (K-02: один акцент).
+export const SELECTION_ACID = "#C9E52E";
 
 /**
  * Свет стен/крыш: константы, при которых кадр утверждён владельцем (Фаза 0).

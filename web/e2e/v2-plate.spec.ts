@@ -13,7 +13,7 @@ import { gzipSync } from "node:zlib";
 //   1. `off` — слоя нет (0), канвас во всю сцену, контролы не сдвинуты;
 //   2. `edge` — полоса 12±0,5 px по низу области карты, фон #0B0B0C, hazard
 //      45° штрихом #F2671B через 10 px: ≥10 штрихов по пикселям кадра, доля
-//      оранжевого в полосе, кронштейны 12×12 из линий 1 px #F5F5F2;
+//      оранжевого в полосе, кронштейны 12×12 из линий 1 px #F2F1EC;
 //      высота канваса = как в `off` (±1 px);
 //   3. `plate` — полосы 12 px по 4 кромкам, 4 кронштейна, бумажная лип-линия
 //      1 px по внутреннему контуру, карта не ресайзится;
@@ -40,8 +40,8 @@ const BUILDING_ID = 84742766; // тот же дом, что в v2-app / v2-ink /
 const TOKENS = {
   bg: "#0B0B0C",
   panel: "#121214",
-  paper: "#F5F5F2",
-  acid: "#BFE21A",
+  paper: "#F2F1EC",
+  acid: "#C9E52E",
   signal: "#F2671B",
 } as const;
 
@@ -420,7 +420,7 @@ test.describe("v2 · плита-основание (?plate=off|edge|plate)", () 
     expect(signalShare, "сигнальный в кадре").toBeGreaterThanOrEqual(0.5);
     expect(signalShare, "сигнальный не заливает кадр").toBeLessThanOrEqual(5);
 
-    // Кронштейны: только нижние два, 12×12, плечи 1 px #F5F5F2.
+    // Кронштейны: только нижние два, 12×12, плечи 1 px #F2F1EC.
     const brackets = page.locator("[data-v2-plate-bracket]");
     await expect(brackets, "кронштейны edge").toHaveCount(2);
     const corners = (
@@ -544,7 +544,7 @@ test.describe("v2 · плита-основание (?plate=off|edge|plate)", () 
       expect(Math.abs(bracket.height - BRACKET_PX), "кронштейн, высота").toBeLessThanOrEqual(0.5);
     }
 
-    // Лип-линия: 1 px #F5F5F2 по внутреннему контуру, на последнем пикселе
+    // Лип-линия: 1 px #F2F1EC по внутреннему контуру, на последнем пикселе
     // чёрной полосы (иначе бумага на бумаге не видна).
     const lip = page.locator("[data-v2-plate-lip]");
     await expect(lip, "лип-линия").toHaveCount(1);

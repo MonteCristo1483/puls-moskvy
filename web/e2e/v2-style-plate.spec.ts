@@ -31,14 +31,14 @@ const TOKENS = {
   bg: "#0B0B0C",
   panel: "#121214",
   line: "#2E2E30",
-  paper: "#F5F5F2",
+  paper: "#F2F1EC",
   ink: "#0B0B0C",
   muted: "#8F8F91",
-  acid: "#BFE21A",
+  acid: "#C9E52E",
   signal: "#F2671B",
-  danger: "#E21E28",
+  danger: "#E0222A",
   mark: "#C81E5F",
-  steel: "#20568A",
+  steel: "#1E63D6",
   teal: "#194751",
 } as const;
 
@@ -71,7 +71,7 @@ async function openPlate(page: Page): Promise<void> {
 
 type Frame = { percent: number; hit: number; total: number; width: number; height: number };
 
-/** Доля пикселей в пределах ±12 по каналам от #BFE21A. Отдаём Buffer PNG. */
+/** Доля пикселей в пределах ±12 по каналам от #C9E52E. Отдаём Buffer PNG. */
 async function acidShare(page: Page, png: Buffer): Promise<Frame> {
   return page.evaluate(async (b64: string) => {
     const img = new Image();
@@ -317,7 +317,7 @@ test.describe("v2 · плита стиля", () => {
     expect(ring.visible, "элемент в фокусе должен матчить :focus-visible").toBe(true);
     expect(ring.style).toBe("solid");
     expect(ring.width).toBe("2px");
-    expect(ring.color, "кольцо кислотой").toBe("rgb(191, 226, 26)");
+    expect(ring.color, "кольцо кислотой").toBe("rgb(201, 229, 46)");
     expect(ring.offset).toBe("2px");
 
     // disabled: без заливки, рамка 1 px, курсор запрещающий.
@@ -411,7 +411,8 @@ test.describe("v2 · плита стиля", () => {
     const css = readFileSync(SKIN_CSS, "utf8");
     const faces = css.match(/@font-face/g) ?? [];
     const swaps = css.match(/font-display:\s*swap/g) ?? [];
-    expect(faces.length, "@font-face").toBe(6);
+    // Unbounded×2, Martian Mono×2, Handjet×2, USSR Stencil×1.
+    expect(faces.length, "@font-face").toBe(7);
     expect(swaps.length, "font-display: swap").toBe(faces.length);
   });
 

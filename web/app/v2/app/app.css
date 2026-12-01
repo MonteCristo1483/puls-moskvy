@@ -23,9 +23,8 @@ body:has(.v2app) {
 .v2app {
   position: fixed;
   inset: 0;
-  display: grid;
-  grid-template-rows: 8px 40px minmax(0, 1fr) 64px 56px;
-  grid-template-columns: minmax(0, 1fr);
+  /* Блок 3: отступ островов от краёв экрана — 16 px (CANON §IV). */
+  --island-inset: 16px;
   overflow: hidden;
   background: var(--v2-bg);
   color: var(--v2-paper);
@@ -60,7 +59,13 @@ body:has(.v2app) {
 /* --- 1. Hazard-лента 8 px ------------------------------------------------- */
 
 .v2app-hazard {
-  grid-row: 1;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* Над картой, но под бумажным листом (`.v2app-paper`, z 6): поле листа —
+     бумага, а не hazard. */
+  z-index: 5;
   height: 8px;
   /* 45°, жёсткие стопы: лайм/чёрный, без растушёвки. */
   background-image: repeating-linear-gradient(
@@ -73,7 +78,6 @@ body:has(.v2app) {
 /* --- 2. Служебная полоса 40 px -------------------------------------------- */
 
 .v2app-bar {
-  grid-row: 2;
   height: 40px;
   display: flex;
   align-items: center;
@@ -81,7 +85,6 @@ body:has(.v2app) {
   gap: 8px;
   padding: 0 12px;
   border-bottom: 1px solid var(--v2-line);
-  background: var(--v2-panel);
 }
 
 .v2app-brand {
@@ -130,8 +133,8 @@ body:has(.v2app) {
 /* --- 3. Сцена: карта и оверлеи ------------------------------------------- */
 
 .v2app-stage {
-  grid-row: 3;
-  position: relative;
+  position: absolute;
+  inset: 0;
   min-height: 0;
   overflow: hidden;
   /* Тот же цвет земли, что у подложки v2 (V2_MAP.land): без «вспышки». */
@@ -149,13 +152,173 @@ body:has(.v2app) {
   outline: none;
 }
 
+/* --- 3a. Острова (CANON §IV) ---------------------------------------------
+   Рамка 1 px ink, радиус 0, теней и блюра нет. Внутри острова токены
+   инвертированы: текст тёмный на бумаге, поэтому весь чип-контент (`--v2-paper`,
+   `--v2-line`, `--v2-panel`) читается без правок в дочерних правилах.
+   Кислота остаётся только у hazard, метки таймлайна, включённых переключателей. */
+
+.v2app-island,
+.service-footer {
+  --v2-paper: #0b0b0c;
+  --v2-panel: #f2f1ec;
+  --v2-bg: #f2f1ec;
+  --v2-line: #0b0b0c;
+  --v2-muted: #5c5c5e;
+  position: absolute;
+  z-index: 20;
+  border: 1px solid var(--v2-ink);
+  border-radius: 0;
+  background: var(--v2-panel);
+  color: var(--v2-paper);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* Остров 1 — телеметрия, верх-лево. */
+.v2app-island--tl {
+  top: calc(8px + var(--island-inset));
+  left: var(--island-inset);
+  width: 216px;
+}
+
+/* Телефон: дата сборки в шапке не влезает рядом с брендом — прячем (десктоп ниже). */
+.v2app-island--tl .v2app-meta {
+  display: none;
+}
+
+/* Остров 2 — навигация, верх-право: поиск и 2D/3D в одну строку 44 px. */
+.v2app-island--tr {
+  top: calc(8px + var(--island-inset));
+  right: var(--island-inset);
+  display: flex;
+  align-items: stretch;
+  /* 44 px содержимого + рамка 1 px с каждой стороны: тач-цель остаётся 44. */
+  height: 46px;
+  padding: 0;
+}
+
+/* Низ: острова 3 и 4 стоят одной колонкой у нижнего края, их высота растёт
+   вверх. Колонка сама не ловит касания — только её острова. */
+.v2app-bottom {
+  position: absolute;
+  left: var(--island-inset);
+  right: var(--island-inset);
+  bottom: var(--island-inset);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.v2app-bottom > * {
+  pointer-events: auto;
+}
+
+/* Таймлайн, служебный футер (остров 4): тики сверху, таймлайн, строка кода. */
+.service-footer {
+  position: relative;
+  width: 100%;
+  height: 118px;
+  display: flex;
+  flex-direction: column;
+  /* skin-v2 задаёт `.service-footer` row + center и фоновые тики на 4 px:
+     здесь столбец, растяжка по ширине и без дублирующих тиков. */
+  align-items: stretch;
+  justify-content: flex-start;
+  background-image: none;
+  flex: none;
+}
+
+.service-footer__ticks {
+  height: 8px;
+  flex: none;
+  color: var(--v2-ink);
+  background-image: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 8px);
+  border-bottom: 1px solid var(--v2-ink);
+}
+
+.service-footer__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  flex: none;
+  padding: 0 12px;
+  border-top: 1px solid var(--v2-ink);
+}
+
+.service-footer__code {
+  flex: none;
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+/* Телеметрия: крупный Stencil 36 px, под ним Martian Mono 12 px. */
+.v2app-telemetry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px 10px;
+}
+
+.v2app-telemetry__row {
+  display: flex;
+  gap: 8px;
+}
+
+.v2app-telemetry__cell {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.v2app-telemetry__num {
+  display: block;
+  font-size: 36px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.v2app-telemetry__label,
+.v2app-telemetry__mono {
+  margin: 0;
+  font: 400 12px/1.25 var(--v2-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.v2app-telemetry__label {
+  color: var(--v2-muted);
+}
+
+/* Бейдж-число слоя: прямоугольник 1 px, Martian Mono 12 px. */
+.v2app-badge {
+  flex: none;
+  min-width: 44px;
+  height: 24px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--v2-ink);
+  font: 400 12px/1 var(--v2-mono);
+  white-space: nowrap;
+}
+
+.v2app-row[data-on="1"] .v2app-badge {
+  background: var(--v2-ink);
+  color: var(--v2-panel);
+}
+
 /* --- 4. Поиск 44×44 → поле 44 + подсказки 44 ------------------------------ */
 
 .v2app-search {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 8;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -168,18 +331,23 @@ body:has(.v2app) {
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid var(--v2-line);
+  border: 0;
   background: var(--v2-panel);
   color: var(--v2-paper);
 }
 
 .v2app-search__toggle:hover {
-  border-color: var(--v2-paper);
+  background: #e6e6e3;
 }
 
+/* Панель поиска выпадает под островом навигации, не раздвигая его. */
 .v2app-search__panel {
-  width: min(320px, calc(100vw - 24px));
-  border: 1px solid var(--v2-line);
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: min(320px, calc(100vw - 32px));
+  border: 1px solid var(--v2-ink);
   background: var(--v2-panel);
 }
 
@@ -228,12 +396,17 @@ body:has(.v2app) {
   flex-direction: column;
 }
 
-.v2app-search__item {
+.v2app-search__item[data-v2-suggestion] {
   display: flex;
+  flex: 0 0 44px;
   align-items: center;
   gap: 8px;
   width: 100%;
   height: 44px;
+  max-height: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  overflow: hidden;
   padding: 0 8px;
   border: 0;
   border-top: 1px solid var(--v2-line);
@@ -241,10 +414,12 @@ body:has(.v2app) {
   color: var(--v2-paper);
   font: 400 12px/1.2 var(--v2-mono);
   text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .v2app-search__item:hover {
-  background: var(--v2-line);
+  background: #e6e6e3;
 }
 
 .v2app-search__address {
@@ -276,7 +451,6 @@ body:has(.v2app) {
    (S9). Ре-скин плашек — P3.3. */
 .v2app [data-weather-pill],
 .v2app [data-facts-badge],
-.v2app [data-work-card],
 .v2app .maplibregl-ctrl-top-right {
   display: none;
 }
@@ -289,32 +463,30 @@ body:has(.v2app) {
 
 /* --- 6. Док 56 px: пилюля 44, «Сейчас» 44, лицензия 12 -------------------- */
 
-.v2app-dock {
-  grid-row: 5;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border-top: 1px solid var(--v2-line);
-  background: var(--v2-panel);
-  position: relative;
-  z-index: 20;
-}
+/* Остров 4 — футер: см. `.service-footer` в секции 3a (высота 118 px:
+   тики 8 + таймлайн 64 + строка 44 + рамки). */
 
+/* Остров 3 — слои: в колонке низа, ширина по содержимому. */
 .v2app-layers {
   position: relative;
+  align-self: flex-start;
   flex: none;
+  width: 232px;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
 }
 
 .v2app-pill {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  width: 100%;
   height: 44px;
   min-width: 44px;
-  padding: 0 10px;
-  border: 1px solid var(--v2-line);
+  padding: 0 12px;
+  border: 0;
   background: var(--v2-bg);
   color: var(--v2-paper);
   font: 400 12px/1 var(--v2-mono);
@@ -324,13 +496,13 @@ body:has(.v2app) {
 }
 
 .v2app-pill:hover {
-  border-color: var(--v2-paper);
+  background: #e6e6e3;
 }
 
 .v2app-pill__chevron {
   font-size: 14px;
   line-height: 1;
-  color: var(--v2-acid);
+  color: var(--v2-paper);
 }
 
 .v2app-license {
@@ -357,88 +529,25 @@ body:has(.v2app) {
 
 .v2app-now[aria-pressed="true"] {
   background: var(--v2-paper);
-  color: var(--v2-ink);
+  color: var(--v2-panel);
   border-color: var(--v2-paper);
 }
 
 /* --- 7. Панель слоёв: 300×300, аккордеоны, строки 44 ---------------------- */
 
-.v2app-layers__panel {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 8px);
-  width: 300px;
-  height: 300px;
+/* Плоский список слоёв: строки 44 px, без аккордеонов. На телефоне список
+   сворачивается под пилюлю (data-open), на десктопе виден всегда. */
+.v2app-layers__list {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--v2-line);
-  background: var(--v2-panel);
-  z-index: 30;
-}
-
-.v2app-layers__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 44px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--v2-line);
-}
-
-.v2app-layers__title {
-  font: 400 12px/1 var(--v2-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.v2app-layers__meta {
-  font: 400 12px/1 var(--v2-mono);
-  color: var(--v2-muted);
-  white-space: nowrap;
-}
-
-.v2app-layers__groups {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.v2app-group {
-  border-bottom: 1px solid var(--v2-line);
-}
-
-.v2app-group__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   width: 100%;
-  height: 44px;
-  padding: 0 12px;
-  border: 0;
-  background: transparent;
-  color: var(--v2-paper);
-  font: 400 12px/1 var(--v2-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-align: left;
 }
 
-.v2app-group__head:hover {
-  background: var(--v2-line);
-}
-
-.v2app-group__chevron {
-  color: var(--v2-muted);
-  font-size: 14px;
-  line-height: 1;
-}
-
-.v2app-group__body {
-  display: flex;
-  flex-direction: column;
+/* Телефон: пилюля — заголовок острова, список открывается по нажатию. */
+@media (max-width: 767px) {
+  .v2app-layers[data-open="0"] .v2app-layers__list {
+    display: none;
+  }
 }
 
 .v2app-row {
@@ -447,9 +556,9 @@ body:has(.v2app) {
   gap: 8px;
   width: 100%;
   height: 44px;
-  padding: 0 12px 0 20px;
+  padding: 0 12px;
   border: 0;
-  border-top: 1px solid var(--v2-line);
+  border-bottom: 1px solid var(--v2-ink);
   background: transparent;
   color: var(--v2-paper);
   font: 400 12px/1 var(--v2-mono);
@@ -457,7 +566,7 @@ body:has(.v2app) {
 }
 
 .v2app-row:hover {
-  background: var(--v2-line);
+  background: #e6e6e3;
 }
 
 .v2app-row[disabled] {
@@ -474,6 +583,12 @@ body:has(.v2app) {
 }
 
 .v2app-row__off {
+  flex: none;
+  font-size: 12px;
+  color: var(--v2-muted);
+}
+
+.v2app-row__date {
   flex: none;
   font-size: 12px;
   color: var(--v2-muted);
@@ -502,16 +617,14 @@ body:has(.v2app) {
 
 /* --- 8. Таймлайн 64 px: шкала 24 ч, подписи каждые 3 ч -------------------- */
 
+/* Таймлайн живёт внутри футера-острова (`.service-footer`): фон и рамку даёт остров. */
 .v2app-timeline {
-  grid-row: 4;
   height: 64px;
+  flex: none;
   display: flex;
   flex-direction: column;
   padding: 0 12px;
-  border-top: 1px solid var(--v2-line);
-  background: var(--v2-panel);
   position: relative;
-  z-index: 5;
   user-select: none;
 }
 
@@ -527,7 +640,7 @@ body:has(.v2app) {
   top: 6px;
   transform: translateX(-50%);
   padding: 1px 4px 0;
-  background: var(--v2-panel);
+  background: var(--v2-ink);
   color: var(--v2-acid);
   font: 400 12px/1 var(--v2-mono);
   letter-spacing: 0.04em;
@@ -604,7 +717,8 @@ body:has(.v2app) {
   transform: translateY(100%);
   transition: transform 220ms ease-out;
   pointer-events: none;
-  z-index: 10;
+  /* Блок 3: лист поверх островов (низ), острова — поверх карты. */
+  z-index: 25;
 }
 
 .v2app-sheet[data-sheet="open"] {
@@ -702,6 +816,180 @@ body:has(.v2app) {
   color: var(--v2-ink);
 }
 
+/* --- 9a. Блок 4: полная карточка дома ------------------------------------ */
+
+/* Индекс: крупный Stencil 44 px, рядом вердикт; полоса прогресса 4 px. */
+.v2app-index-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.v2app-index {
+  display: block;
+  flex: none;
+  font-size: 44px;
+  line-height: 1;
+  color: var(--v2-ink);
+}
+
+.v2app-index-row__text {
+  min-width: 0;
+}
+
+.v2app-index-row__text .v2app-score {
+  margin-top: 0;
+}
+
+.v2app-verdict {
+  margin: 4px 0 0;
+  font: 700 14px/1.25 var(--v2-display);
+  letter-spacing: -0.01em;
+}
+
+.v2app-progress {
+  position: relative;
+  height: 4px;
+  margin-top: 10px;
+  background: #d6d6d2;
+}
+
+.v2app-progress__fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  background: var(--v2-ink);
+}
+
+/* Блоки карточки: заголовок 12 px, разделитель 1 px ink. */
+.v2app-card-block {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--v2-ink);
+}
+
+.v2app-card-block__title {
+  margin: 0 0 6px;
+  font: 400 12px/1 var(--v2-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.v2app-card-note {
+  margin: 0;
+  font: 400 12px/1.4 var(--v2-mono);
+  color: var(--v2-ink);
+}
+
+.v2app-reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v2app-reasons__item {
+  display: flex;
+  gap: 8px;
+  font: 400 12px/1.4 var(--v2-mono);
+}
+
+.v2app-reasons__mark {
+  flex: none;
+  width: 12px;
+  text-align: center;
+}
+
+/* «Рядом»: таблица категорий, строки ≥ 44 px не нужны (не интерактив). */
+.v2app-nearby {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 12px/1.2 var(--v2-mono);
+}
+
+.v2app-nearby th,
+.v2app-nearby td {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--v2-line);
+  text-align: left;
+  font-weight: 400;
+}
+
+.v2app-nearby td {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Строки маршрутов: переключатель — кнопка 44 px, статус изохроны — без кнопки. */
+.v2app-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--v2-line);
+  background: transparent;
+  color: var(--v2-ink);
+  font: 400 12px/1.2 var(--v2-mono);
+  text-align: left;
+}
+
+button.v2app-card-row:hover {
+  background: #e6e6e3;
+}
+
+.v2app-card-row--static {
+  cursor: default;
+}
+
+/* --- 9b. Карточка Стройки (`[data-work-card]`) — канон v1.1 поверх карты --- */
+
+/* Обёртка: фиксирована у низа, над островами (z 26) и без перехвата касаний
+   мимо панели. Панель — бумага, рамка 1 px ink, радиус 0, без теней и блюра. */
+.v2app [data-work-card] {
+  position: fixed;
+  z-index: 26;
+  pointer-events: none;
+}
+
+.v2app [data-work-card] [role="region"] {
+  background: var(--v2-paper);
+  color: var(--v2-ink);
+  border: 1px solid var(--v2-ink);
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  pointer-events: auto;
+}
+
+/* Текст карточки Стройки не мельче 12 px (утилиты Tailwind 9–10 px перебиваются). */
+.v2app [data-work-card] [class*="text-"] {
+  font-size: 12px;
+}
+
+.v2app [data-work-card] h2 {
+  font-size: 16px;
+}
+
+/* Закрытие — кнопка 44×44 px. */
+.v2app [data-work-card] button[aria-label="Закрыть карточку объекта"] {
+  width: 44px;
+  height: 44px;
+  border-radius: 0;
+  color: var(--v2-ink);
+}
+
+.v2app [data-work-card] button {
+  border-radius: 0;
+}
+
 /* --- 10. Сообщения движка (deep link, fatal) ----------------------------- */
 
 .v2app-toast {
@@ -764,7 +1052,7 @@ body:has(.v2app) {
 .v2app-paper {
   --v2-sheet-ink: #0b0b0c;
   --v2-sheet-frame: #2e2e30;
-  --v2-sheet-paper: #f5f5f2;
+  --v2-sheet-paper: #f2f1ec;
 
   position: absolute;
   inset: 0;
@@ -778,6 +1066,12 @@ body:has(.v2app) {
 
 .v2app-paper--full {
   --v2-sheet-crop-inset: 2px;
+}
+
+/* `?sheet=full`: верхнее поле листа — бумага, полоса hazard 0–8 px её бы
+   перекрыла. Лист сам владеет краем кадра, hazard в этом режиме не рисуем. */
+.v2app-stage[data-sheet-mode="full"] .v2app-hazard {
+  display: none;
 }
 
 /* Кроп-марка: 20×20, две перпендикулярные линии по 1 px. */
@@ -848,7 +1142,7 @@ body:has(.v2app) {
    Цвет литералом: CSS-переменные дочернего слоя (`.v2app-paper`) на сцену не
    поднимаются, а поле рисует именно сцена. */
 .v2app-stage[data-sheet-mode="full"] {
-  background: #f5f5f2; /* = V2_PAPER */
+  background: #f2f1ec; /* = V2_PAPER */
 }
 
 .v2app-stage[data-sheet-mode="full"] > .v2app-canvas {
@@ -957,32 +1251,33 @@ body:has(.v2app) {
    справа, таймлайн по низу.
    ========================================================================== */
 @media (min-width: 768px) {
-  .v2app-search {
-    left: 12px;
-    right: auto;
+  .v2app-island--tl {
     width: 296px;
-    align-items: flex-start;
   }
 
-  .v2app-search__toggle {
-    width: 44px;
-    height: 44px;
+  .v2app-island--tl .v2app-meta {
+    display: inline;
   }
 
   .v2app-search__panel {
     width: 296px;
   }
 
+  /* Пилюля слоёв — только телефон: на десктопе список виден сразу. */
+  .v2app-pill {
+    display: none;
+  }
+
+  .v2app-layers__list {
+    display: flex;
+  }
+
   .v2app-legend {
     display: block;
-    position: absolute;
-    left: 12px;
-    top: 132px;
-    width: 296px;
-    padding: 12px;
-    border: 1px solid var(--v2-line);
-    background: var(--v2-panel);
-    z-index: 4;
+    width: 100%;
+    padding: 0 12px 12px;
+    border-top: 1px solid var(--v2-ink);
+    background: transparent;
   }
 
   .v2app-legend__title {
@@ -1058,10 +1353,6 @@ body:has(.v2app) {
     flex: 0 1 auto;
   }
 
-  .v2app-dock {
-    justify-content: space-between;
-  }
-
   /* Метка «A» в поле листа на десктопе уходит под поиск (рельс 44 px в
      левом верхнем углу): ставим её между поиском и легендой. */
   .v2app-paper__tag--a {
@@ -1076,7 +1367,7 @@ body:has(.v2app) {
    светлые уголковые кронштейны. Здесь это ровно числами брифа:
      · полоса 12 px #0B0B0C по кромкам, hazard — штрих #F2671B через 10 px
        (жёсткие 0-стопы, никакого градиента), кронштейн 12×12 из линий 1 px
-       #F5F5F2, лип-линия 1 px #F5F5F2;
+       #F2F1EC, лип-линия 1 px #F2F1EC;
      · слой не двигает канвас: это absolute-оверлей, карта под ним та же;
      · порядок: карта → плита (z 5) → бумага листа (z 6) → контролы.
    Низ полосы — в 4 px от кромки сцены, а до ползунка таймлайна (следующая

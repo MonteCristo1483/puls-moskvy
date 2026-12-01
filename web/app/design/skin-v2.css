@@ -70,30 +70,258 @@
     U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+@font-face {
+  font-family: "USSR Stencil";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src:
+    url("/puls-moskvy/fonts/USSRStencil.otf") format("opentype"),
+    url("/puls-moskvy/fonts/USSRStencil.ttf") format("truetype");
+}
+
 :root {
   /* фон-негатив и печатная бумага */
   --v2-bg: #0b0b0c;
   --v2-panel: #121214;
   --v2-line: #2e2e30;
-  --v2-paper: #f5f5f2;
+  /* CANON.md §II.1: бумага #F2F1EC, кислота #C9E52E, красный #E0222A, синий #1E63D6 */
+  --v2-paper: #f2f1ec;
   --v2-ink: #0b0b0c;
 
   /* текстовые */
   --v2-muted: #8f8f91;
 
   /* акценты */
-  --v2-acid: #bfe21a;
+  --v2-acid: #c9e52e;
   --v2-signal: #f2671b;
-  --v2-danger: #e21e28;
+  --v2-danger: #e0222a;
   --v2-mark: #c81e5f;
-  --v2-steel: #20568a;
+  --v2-steel: #1e63d6;
   --v2-teal: #194751;
 
   --v2-display: "Unbounded", "Arial Black", system-ui, sans-serif;
   --v2-mono: "Martian Mono", ui-monospace, "Courier New", monospace;
   --v2-pixel: "Handjet", "Martian Mono", ui-monospace, monospace;
+  --v2-stencil: var(--font-stencil);
 
   --v2-r: 0px;
   --v2-r1: 1px;
   --v2-hazard: 12px;
+
+  /* ==========================================================================
+     Канонические токены v1.1 (перенос из 04-tokens.css, :4–83).
+     Слой v2 выше продолжает жить на --v2-*, эти переменные — общий язык.
+     ========================================================================== */
+
+  /* Светлый режим */
+  --paper: #f2f1ec;
+  --ink: #0b0b0c;
+  --grey: #8f8f91;
+  --lime: #c9e52e;
+  --magenta: #e714ae;
+  --red: #e0222a;
+  --blue: #1e63d6;
+  --cyan: #2bc0d8;
+  --mist: #afc7bc;
+
+  /* Тёмный режим */
+  --dark-bg: #070809;
+  --dark-panel: #0e1010;
+  --dark-line: #232626;
+  --dark-text: #f0f0ee;
+  --dark-muted: #8a8d88;
+  --dark-lime: #c9e52e;
+  --dark-magenta: #ff2e86;
+  --dark-violet: #b24ce0;
+  --dark-cyan: #48e0cb;
+
+  /* Типографика */
+  --font-display: "Unbounded", system-ui, sans-serif;
+  --font-stencil: "USSR Stencil", "Unbounded", system-ui, sans-serif;
+  --font-mono: "Martian Mono", ui-monospace, monospace;
+  --font-pixel: "Handjet", monospace;
+  --font-serif: "Bitter", Georgia, serif;
+
+  --text-display-xl: 4rem;   /* 64 */
+  --text-display-l: 2.75rem; /* 44 */
+  --text-display-m: 2rem;    /* 32 */
+  --text-title: 1.5rem;      /* 24 */
+  --text-body: 1rem;         /* 16 */
+  --text-body-sm: 0.875rem;  /* 14 */
+  --text-micro: 0.75rem;     /* 12 — минимум */
+
+  --tracking-display: -0.01em;
+  --tracking-mono: 0.06em;
+
+  /* Ритм */
+  --unit: 8px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Геометрия */
+  --radius: 0;
+  --radius-sm: 2px;
+  --radius-pill: 999px;
+  --stroke: 1px;
+  --stroke-selected: 2px;
+
+  /* Каркасы */
+  --header-h: 44px;
+  --footer-h: 36px;
+  --slot: 44px;
+  --island-inset: 24px;
+
+  /* Текст */
+  --line-height: 1.5;
+  --measure: 65ch;
+  --text-block-max: 720px;
+
+  /* Движение */
+  --motion-fast: 80ms;
+  --motion-base: 160ms;
+  --motion-slow: 240ms;
+  --motion-page: 320ms;
+  --ease: cubic-bezier(.2, 0, 0, 1);
+
+  /* Лимиты */
+  --accent-area-max: 5%;
+  --panel-opacity-min: 0.86;
+}
+
+/* ============================================================================
+   Канонические утилитарные классы v1.1 (перенос из 04-tokens.css, :85–211).
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0ms !important;
+    transition-duration: 0ms !important;
+  }
+}
+
+/* База */
+.surface { background: var(--paper); color: var(--ink); }
+.surface--dark { background: var(--dark-bg); color: var(--dark-text); }
+
+/* Типографика */
+.display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-display);
+  line-height: 0.95;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-mono);
+  font-variant-numeric: tabular-nums;
+}
+.stencil {
+  font-family: var(--font-stencil);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.015em;
+  line-height: 0.9;
+}
+
+/* Панели */
+.panel {
+  background: var(--dark-panel);
+  border: var(--stroke) solid var(--dark-line);
+  border-radius: var(--radius);
+}
+.panel--light {
+  background: var(--paper);
+  border-color: var(--ink);
+}
+
+/* Выбор = инверсия */
+.row.is-selected { background: var(--dark-text); color: var(--dark-bg); }
+.slot.is-selected { outline: var(--stroke-selected) solid var(--dark-lime); outline-offset: -2px; }
+
+/* Бейдж-число */
+.badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0 2px;
+  background: var(--dark-lime);
+  color: var(--dark-bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius);
+}
+
+/* Прогресс 4 px */
+.progress {
+  height: 4px;
+  background: var(--dark-line);
+}
+.progress__fill { height: 100%; background: var(--dark-lime); }
+
+/* Пилюля — только таймер/статус */
+.pill {
+  background: var(--dark-text);
+  color: var(--dark-bg);
+  border-radius: var(--radius-pill);
+  padding: 2px 10px;
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Плашка-бирка */
+.tag { background: var(--paper); border: var(--stroke) solid var(--ink); border-radius: var(--radius); }
+.tag__head {
+  background: var(--ink); color: var(--paper);
+  font-family: var(--font-mono); font-size: var(--text-micro);
+  text-transform: uppercase; letter-spacing: var(--tracking-mono);
+  padding: var(--space-1) var(--space-2);
+}
+.tag__body { padding: var(--space-2); }
+
+/* Лайм-полоса */
+.accent-strip { background: var(--lime); color: var(--ink); height: var(--space-2); }
+
+/* Hazard 45° */
+.hazard {
+  background: repeating-linear-gradient(45deg, var(--ink) 0 8px, var(--lime) 8px 16px);
+}
+
+/* Служебный футер */
+.service-footer {
+  height: var(--footer-h);
+  border-top: var(--stroke) solid var(--dark-line);
+  display: flex; align-items: center; justify-content: space-between;
+  font-family: var(--font-mono); font-size: var(--text-micro);
+  text-transform: uppercase; letter-spacing: var(--tracking-mono);
+  font-variant-numeric: tabular-nums;
+  background-image: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 8px);
+  background-size: 100% 4px; background-repeat: no-repeat; background-position: bottom;
+}
+
+/* Угловые скобки вместо рамки */
+.corner-brackets { position: relative; }
+.corner-brackets::before,
+.corner-brackets::after {
+  content: ""; position: absolute; width: 6px; height: 6px;
+  border: var(--stroke) solid currentColor;
+}
+.corner-brackets::before { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+.corner-brackets::after { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+
+/* Фокус */
+:where(a, button, input, [tabindex]):focus-visible {
+  outline: var(--stroke) solid var(--dark-lime);
+  outline-offset: 2px;
 }

@@ -51,10 +51,10 @@ const TOKENS = {
   bg: "#0B0B0C",
   panel: "#121214",
   line: "#2E2E30",
-  paper: "#F5F5F2",
+  paper: "#F2F1EC",
   ink: "#0B0B0C",
   muted: "#8F8F91",
-  acid: "#BFE21A",
+  acid: "#C9E52E",
 } as const;
 
 /** Ждём именно отрисованный кадр настоящей карты. */
@@ -80,7 +80,7 @@ async function renderedCount(page: Page): Promise<number> {
   });
 }
 
-/** Доля пикселей в пределах ±12 по каналам от #BFE21A. Отдаём Buffer PNG. */
+/** Доля пикселей в пределах ±12 по каналам от #C9E52E (CANON). Отдаём Buffer PNG. */
 async function acidShare(page: Page, png: Buffer): Promise<number> {
   return page.evaluate(async (b64: string) => {
     const img = new Image();
@@ -96,9 +96,9 @@ async function acidShare(page: Page, png: Buffer): Promise<number> {
     let hit = 0;
     for (let i = 0; i < data.length; i += 4) {
       if (
-        Math.abs(data[i] - 0xbf) <= 12 &&
-        Math.abs(data[i + 1] - 0xe2) <= 12 &&
-        Math.abs(data[i + 2] - 0x1a) <= 12
+        Math.abs(data[i] - 0xc9) <= 12 &&
+        Math.abs(data[i + 1] - 0xe5) <= 12 &&
+        Math.abs(data[i + 2] - 0x2e) <= 12
       ) {
         hit += 1;
       }
@@ -141,7 +141,8 @@ test.describe("v2 · первый экран (app)", () => {
     // Hazard 8 px и служебная полоса 40 px — по вычисленным стилям.
     await expect(page.locator("[data-v2-hazard]")).toHaveCSS("height", "8px");
     await expect(page.locator("[data-v2-bar]")).toHaveCSS("height", "40px");
-    await expect(page.locator("[data-v2-dock]")).toHaveCSS("height", "56px");
+    // Блок 3: футер — остров 4 (тики 8 + таймлайн 64 + строка 44 + рамки).
+    await expect(page.locator("[data-v2-dock]")).toHaveCSS("height", "118px");
     await expect(page.locator("[data-v2-timeline]")).toHaveCSS("height", "64px");
 
     // Поиск 44×44 справа сверху.
@@ -149,8 +150,8 @@ test.describe("v2 · первый экран (app)", () => {
     expect(search?.width, "поиск, ширина").toBe(44);
     expect(search?.height, "поиск, высота").toBe(44);
 
-    // Пилюля «Слои · 4» — 44 px.
-    await expect(page.locator("[data-v2-layers-pill]")).toContainText("Слои · 4");
+    // Пилюля «Слои · 5» — 44 px (Блок 3: пять слоёв, инфраструктура — отдельно).
+    await expect(page.locator("[data-v2-layers-pill]")).toContainText("Слои · 5");
     const pill = await page.locator("[data-v2-layers-pill]").boundingBox();
     expect(pill?.height, "пилюля, высота").toBe(44);
 
@@ -223,8 +224,9 @@ test.describe("v2 · первый экран (app)", () => {
     console.log(`[v2app] подсказок ${count}`);
     expect(count, "подсказок").toBeLessThanOrEqual(3);
     for (let i = 0; i < count; i += 1) {
-      const box = await suggestions.nth(i).boundingBox();
-      expect(box?.height, `подсказка ${i}, высота`).toBe(44);
+      const suggestion = suggestions.nth(i);
+      await expect(suggestion).toBeVisible();
+      await expect(suggestion).toHaveCSS("height", "44px");
     }
 
     // Выбор подсказки — тот же путь, что клик по дому: карточка открывается.
@@ -237,7 +239,7 @@ test.describe("v2 · первый экран (app)", () => {
     await expect(page).toHaveURL(/building=\d+/);
   });
 
-  test("4. слои: 0 чипов свёрнуто, панель 300×300, 3 группы, строки 44", async ({
+  test("4. слои: 0 строк свёрнуто (телефон), 5 строк плоским списком, строки 44", async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -245,25 +247,28 @@ test.describe("v2 · первый экран (app)", () => {
     await page.goto("v2/app/");
     await waitForMap(page);
 
-    // Свёрнуто: ни одного видимого чипа.
+    // Свёрнуто: ни одной видимой строки. Аккордеона больше нет (Блок 3).
     await expect(page.locator("[data-v2-chip]:visible")).toHaveCount(0);
 
     await page.locator("[data-v2-layers-pill]").click();
     const panel = page.locator("[data-v2-layers-panel]");
     await expect(panel).toBeVisible();
-    const box = await panel.boundingBox();
-    expect(box?.width, "панель, ширина").toBe(300);
-    expect(box?.height, "панель, высота").toBe(300);
 
-    await expect(page.locator("[data-v2-group]")).toHaveCount(3);
-    for (const title of ["Погода и ветер", "Стройки и работы", "Тени и пыль"]) {
-      await expect(panel.getByRole("button", { name: new RegExp(title) })).toHaveCount(1);
+    // Пять строк: погода, стройки, инфраструктура, маршруты, тени.
+    await expect(page.locator("[data-v2-chip]")).toHaveCount(5);
+    for (const title of [
+      "Погода и ветер",
+      "Стройки и работы",
+      "Инфраструктура",
+      "Маршруты",
+      "Тени и пыль",
+    ]) {
+      await expect(panel.getByRole("switch", { name: title })).toHaveCount(1);
     }
 
     // Строки — 44 px, включение настоящее: ключ «routes» гасит/зажигает
     // слои маршрутов в движке (engine.ts → applyVisibility).
     await expect(page.locator("[data-v2-chip]").first()).toHaveCSS("height", "44px");
-    await page.locator("[data-v2-group='works']").click();
     const routes = page.locator("[data-v2-chip='routes']");
     await expect(routes).toBeVisible();
     const routesBox = await routes.boundingBox();
@@ -355,7 +360,7 @@ test.describe("v2 · первый экран (app)", () => {
     expect(Math.abs(center - expected), "положение метки 19:00").toBeLessThanOrEqual(2);
     await expect(page.locator("[data-v2-thumb]")).toHaveCSS(
       "background-color",
-      "rgb(191, 226, 26)",
+      "rgb(201, 229, 46)",
     );
     await expect(page.locator("[data-v2-readout]")).toHaveText("19:00");
 
@@ -516,10 +521,9 @@ test.describe("v2 · первый экран (app)", () => {
       await page.waitForTimeout(1500);
       await page.screenshot({ path: join(SHOTS_DIR, "v2-app-default.png") });
 
-      // layers: панель 300×300 с тремя аккордеонами.
+      // layers: плоский список из пяти строк (телефон — после открытия пилюли).
       await page.locator("[data-v2-layers-pill]").click();
       await expect(page.locator("[data-v2-layers-panel]")).toBeVisible();
-      await page.locator("[data-v2-group='works']").click();
       await page.waitForTimeout(300);
       await page.screenshot({ path: join(SHOTS_DIR, "v2-app-layers.png") });
 
