@@ -61,7 +61,7 @@ export default function AppScreen() {
   const perf = usePerfFlag();
 
   return (
-    <div className="v2app" data-v2="app">
+    <div className="v2app" data-v2="app" data-scene-tone={session.sceneTone ?? undefined}>
       <div className="v2app-hazard" data-v2-hazard="1" aria-hidden="true" />
 
       <header className="v2app-bar" data-v2-bar="1">
