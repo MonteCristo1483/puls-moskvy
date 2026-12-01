@@ -676,7 +676,7 @@ export async function mountScene3d(
   renderer.setClearColor(new THREE.Color(TOKENS.land), 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   // Сцена статическая, но камера ездит: карту теней обновляем только когда
   // вид или набор тайлов изменились (см. shadowDirty).
   renderer.shadowMap.autoUpdate = false;
@@ -2576,6 +2576,10 @@ export async function mountScene3d(
     startFetch(pending);
   }
 
+  // До первой компиляции шейдеров нужен `sampler2DShadow`: `plate-top` пишет
+  // stencil `PLATE_STENCIL_REF = 1`, а `trees-fill` читает тень. Если карта
+  // теней ещё ни разу не обновлялась, WebGL2-сэмплер не привяжется.
+  if (shadowDirty) updateLight();
   renderer.render(scene, camera);
   raf = requestAnimationFrame(loop);
 

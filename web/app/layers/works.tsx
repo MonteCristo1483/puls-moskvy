@@ -41,11 +41,10 @@ function sourceData(data: WorksData | null): FeatureCollection<Geometry, WorkPro
 }
 
 /**
- * S9: слой работ живёт только на живых фактах. Пока `meta.json` грузится,
- * считаем слой доступным (иначе чип и карточка мигали бы при каждой загрузке);
- * скрываем, только когда состояние известно и данные устарели/отсутствуют
- * (`stale` и `missing` — разные причины, но для человека обе значат «нет
- * живых данных», поэтому обе скрывают слой).
+ * S9: слой работ живёт на живых фактах. Пока `meta.json` грузится,
+ * считаем слой доступным (иначе чип и карточка мигали бы при каждой загрузке).
+ * Канон: при `stale` (файл есть, данные старше 24 ч) слой остаётся доступным и
+ * показывает дату среза; скрываем только при `missing` — когда файла нет.
  *
  * Причина пишется в консоль **один раз на переход** «доступен → скрыт», а не
  * на каждый рендер: `available` зовут и хост, и панель. Повторная запись
@@ -55,17 +54,13 @@ let warnedHidden = false;
 
 function worksAvailable(facts: FactsSnapshot): boolean {
   if (facts.status === "loading") return true;
-  if (facts.status === "ok") {
+  if (facts.status === "ok" || facts.status === "stale") {
     warnedHidden = false;
     return true;
   }
   if (!warnedHidden) {
     warnedHidden = true;
-    const reason =
-      facts.status === "missing"
-        ? "meta.json не найден"
-        : `данные старше 24 ч (generated_at ${facts.generated ?? "неизвестно"})`;
-    console.warn(`[S9] слой «${WORKS_LABEL}» скрыт: ${reason}`);
+    console.warn(`[S9] слой «${WORKS_LABEL}» скрыт: meta.json не найден`);
   }
   return false;
 }

@@ -31,14 +31,14 @@ const TOKENS = {
   bg: "#0B0B0C",
   panel: "#121214",
   line: "#2E2E30",
-  paper: "#F5F5F2",
+  paper: "#F2F1EC",
   ink: "#0B0B0C",
   muted: "#8F8F91",
-  acid: "#BFE21A",
+  acid: "#C9E52E",
   signal: "#F2671B",
-  danger: "#E21E28",
+  danger: "#E0222A",
   mark: "#C81E5F",
-  steel: "#20568A",
+  steel: "#1E63D6",
   teal: "#194751",
 } as const;
 
@@ -71,7 +71,7 @@ async function openPlate(page: Page): Promise<void> {
 
 type Frame = { percent: number; hit: number; total: number; width: number; height: number };
 
-/** Доля пикселей в пределах ±12 по каналам от #BFE21A. Отдаём Buffer PNG. */
+/** Доля пикселей в пределах ±12 по каналам от #C9E52E. Отдаём Buffer PNG. */
 async function acidShare(page: Page, png: Buffer): Promise<Frame> {
   return page.evaluate(async (b64: string) => {
     const img = new Image();
@@ -201,7 +201,7 @@ test.describe("v2 · плита стиля", () => {
       const bad: { tag: string; size: number; text: string }[] = [];
       for (const el of document.querySelectorAll<HTMLElement>(".v2-root *")) {
         const style = getComputedStyle(el);
-        const isRed = style.backgroundColor === "rgb(226, 30, 40)";
+        const isRed = style.backgroundColor === "rgb(224, 34, 42)";
         if (!isRed) continue;
         const own = Array.from(el.childNodes)
           .filter((node) => node.nodeType === Node.TEXT_NODE)
@@ -217,8 +217,8 @@ test.describe("v2 · плита стиля", () => {
 
     // Красная кнопка существует и набрана крупно: 4,32:1 ≥ 3:1 для крупного.
     const danger = page.locator("[data-v2-danger]");
-    await expect(danger).toHaveCSS("background-color", "rgb(226, 30, 40)");
-    await expect(danger).toHaveCSS("color", "rgb(245, 245, 242)");
+    await expect(danger).toHaveCSS("background-color", "rgb(224, 34, 42)");
+    await expect(danger).toHaveCSS("color", "rgb(242, 241, 236)");
     const size = await danger.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(size).toBeGreaterThanOrEqual(24);
     expect(contrast(TOKENS.paper, TOKENS.danger)).toBeGreaterThanOrEqual(3);
@@ -317,7 +317,7 @@ test.describe("v2 · плита стиля", () => {
     expect(ring.visible, "элемент в фокусе должен матчить :focus-visible").toBe(true);
     expect(ring.style).toBe("solid");
     expect(ring.width).toBe("2px");
-    expect(ring.color, "кольцо кислотой").toBe("rgb(191, 226, 26)");
+    expect(ring.color, "кольцо кислотой").toBe("rgb(201, 229, 46)");
     expect(ring.offset).toBe("2px");
 
     // disabled: без заливки, рамка 1 px, курсор запрещающий.
@@ -411,7 +411,8 @@ test.describe("v2 · плита стиля", () => {
     const css = readFileSync(SKIN_CSS, "utf8");
     const faces = css.match(/@font-face/g) ?? [];
     const swaps = css.match(/font-display:\s*swap/g) ?? [];
-    expect(faces.length, "@font-face").toBe(6);
+    // Unbounded×2, Martian Mono×2, Handjet×2, USSR Stencil×1.
+    expect(faces.length, "@font-face").toBe(7);
     expect(swaps.length, "font-display: swap").toBe(faces.length);
   });
 

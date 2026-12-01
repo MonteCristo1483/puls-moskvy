@@ -364,7 +364,8 @@ test.describe("v2 · 3D-сцена в продукте (?scene=3d)", () => {
     await expect(page.locator("#building-sheet")).toHaveAttribute("data-sheet", "closed");
 
     // Оболочка жива: размеры дока/шкалы те же, шкала отвечает на клик.
-    await expect(page.locator("[data-v2-dock]")).toHaveCSS("height", "56px");
+    // Блок 3: футер-остров 118 px (был док 56 px) — геометрия та же, что в v2-app.
+    await expect(page.locator("[data-v2-dock]")).toHaveCSS("height", "118px");
     await expect(page.locator("[data-v2-timeline]")).toHaveCSS("height", "64px");
     const slider = page.locator("[data-v2-timeline-slider]");
     const sliderBox = await slider.boundingBox();

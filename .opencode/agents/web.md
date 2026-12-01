@@ -1,6 +1,7 @@
 ---
 description: Frontend and product UI specialist. Owns web/. Does not touch pipeline/, config/ or data/.
 mode: all
+model: opencode-go/deepseek-v4.1-flash
 permissions:
   - action: edit
     resource: "*"

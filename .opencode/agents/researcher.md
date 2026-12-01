@@ -1,6 +1,7 @@
 ---
 description: Read-only researcher for data sources, licenses, coverage and competitors. Does not edit files or run shell.
 mode: subagent
+model: opencode-go/deepseek-v4.1-flash
 permissions:
   - action: edit
     resource: "*"

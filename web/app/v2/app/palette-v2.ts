@@ -21,7 +21,8 @@ import type { Theme } from "../../theme";
 
 /** Тона, вынесенные в константы: один источник для палитры и для подписей. */
 const LAND = "#F2F1EC";
-const ACID = "#BFE21A";
+// CANON.md §II.1: кислота `#C9E52E` (13,8:1 с чёрным). Один акцент кадра (K-02).
+const ACID = "#C9E52E";
 const INK = "#0B0B0C";
 const LINE = "#2E2E30";
 
@@ -62,25 +63,25 @@ const V2_PALETTE_BASE: Palette = {
   selectedHigh: ACID,
   selectedVhigh: ACID,
   selected: ACID,
-  // Крыша выбранного: #D4EF4E (движок берёт это значение через
-  // `selectedRoofColor`; иначе он осветлял бы кислоту на 5 %).
-  selectedRoof: "#D4EF4E",
+  // Крыша выбранного — тот же акцент, что и тело (K-03: лайм = выбор, один
+  // тон). Раньше здесь был #D4EF4E — второй оттенок кислоты, его убрали.
+  selectedRoof: ACID,
   // Тело выбранного дома в светлой теме движок красит ступенью (selectedV*).
   selectedBody: ACID,
   // Ореол и контур выбранного — чернила на бумаге, не цвет дома.
   halo: INK,
   outlineCore: INK,
-  // Стройки и опасность — только красный v2.
-  redzone: "#E21E28",
-  // Маршруты — синий чертежа, не бирюза v1.
-  route: "#20568A",
+  // Стройки и опасность — красный канона (CANON §II.1 `#E0222A`, K-03).
+  redzone: "#E0222A",
+  // Маршруты — структура: синий канона `#1E63D6` (K-03), не бирюза v1.
+  route: "#1E63D6",
   // Подписи парков: тёмная бирюза (контраст к бумаге > 10:1).
   poiGreen: "#194751",
   poiMetro: "#C81E5F",
   // Пины POI: проверены на белом круге (≥ 4,5:1, см. e2e/palette).
   poiPinGreen: "#194751",
   poiPinMetro: "#C81E5F",
-  redIcon: "#E21E28",
+  redIcon: "#E0222A",
   // ── Подложка ────────────────────────────────────────────────────────────
   land: LAND,
   // Landuse чуть темнее земли, без градиента: 0,75 непрозрачности поверх
@@ -158,4 +159,5 @@ export const V2_MAP_LIGHT: (typeof MAP_LIGHT)[Theme] = {
 };
 
 /** Бумага/чернила v2 для плашек: `V2_MAP.paper` и `V2_MAP.ink`. */
-export const V2_PAPER = "#F5F5F2";
+// Бумага/поле — CANON.md §II.1 `#F2F1EC` (совпадает с землёй карты и с 3D).
+export const V2_PAPER = "#F2F1EC";

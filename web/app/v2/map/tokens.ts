@@ -16,11 +16,12 @@ export const V2_MAP = {
   bg: "#0B0B0C",
   panel: "#121214",
   line: "#2E2E30",
-  paper: "#F5F5F2",
+  // CANON.md §II.1: бумага `#F2F1EC`, кислота `#C9E52E`, красный `#E0222A`.
+  paper: "#F2F1EC",
   ink: "#0B0B0C",
   muted: "#8F8F91",
-  acid: "#BFE21A",
-  danger: "#E21E28",
+  acid: "#C9E52E",
+  danger: "#E0222A",
   /** Бумага подложки. */
   land: "#F2F1EC",
   water: "#9FBCC8",

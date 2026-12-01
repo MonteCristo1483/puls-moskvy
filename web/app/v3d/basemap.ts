@@ -19,8 +19,9 @@ import { PMTiles } from "pmtiles";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { TILE_EXTENT, tilePointToMeters, type XY } from "./projection";
+import { DATA_BASE } from "../lib/data-base";
 
-export const BASEMAP_URL = "/puls-moskvy/data/basemap.pmtiles";
+export const BASEMAP_URL = `${DATA_BASE}basemap.pmtiles`;
 export const BASEMAP_MAX_ZOOM = 14;
 
 /** Многоугольник зелени/воды: оболочка + дырки (острова, дворы). */

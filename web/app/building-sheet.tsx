@@ -100,13 +100,13 @@ const V2_FACTORS = [
 ] as const;
 const V2_FLAG_LETTERS: Record<string, string> = { t: "transport", i: "industry", a: "access", g: "green", h: "home", d: "density", w: "wind" };
 const V2_MISSING: Record<string, string> = { transport: "нет данных по транспорту", industry: "промышленный источник не классифицирован", access: "доступность не рассчитана", green: "нет площади парков", home: "нет данных о доме", density: "нет данных по плотности", wind: "нет данных по ветру" };
-function v2Verdict(score: number | null): string {
+export function v2Verdict(score: number | null): string {
   if (score === null) return "Оценка недоступна";
   if (score >= VERDICT_HIGH) return "Выше среднего по Москве";
   if (score >= VERDICT_MID) return "Средний уровень по Москве";
   return "Ниже среднего по Москве";
 }
-function v2Reasons(compact: BuildingBreakdown, year: number | null) {
+export function v2Reasons(compact: BuildingBreakdown, year: number | null) {
   const missing = new Map<string, string>();
   for (const flag of compact.fl ?? []) {
     const [letter, ...parts] = flag.split(":");

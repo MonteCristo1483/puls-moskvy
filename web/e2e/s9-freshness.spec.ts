@@ -5,9 +5,8 @@ import { mockFreshMeta, mockMissingMeta, mockStaleMeta, mskClock } from "./live-
 
 // S9: «нет данных — нет слоя». Свежесть фактов задаётся моком `live/meta.json`,
 // поэтому тест проверяет правило, а не календарь репозитория:
-//   • устаревшие данные (>24 ч) → нет чипа, нет слоя/источника на карте, deep
-//     link `?work=` не открывает карточку, бейдж говорит «устарел»
-//     (`data-facts-status="stale"`), в консоли ровно одна запись `[S9]`;
+//   • устаревшие данные (>24 ч) → чип и слой на месте, дата среза в бейдже,
+//     бейдж говорит «устарел» (`data-facts-status="stale"`);
 //   • свежие данные → чип и слой на месте, бейдж показывает дату без «устарел»
 //     (`data-facts-status="ok"`);
 //   • meta.json нет → чипа нет, бейдж «нет данных» (`data-facts-status="missing"`).
@@ -65,18 +64,18 @@ async function waitForRenderedWorks(page: Page) {
   );
 }
 
-test("S9: устаревшие данные — чипа, слоя и карточки нет, бейдж «устарел»", async ({
+test("S9: устаревшие данные — чип и слой на месте, бейдж «устарел» и дата среза", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  await mockStaleMeta(page, 30);
+  const generated = await mockStaleMeta(page, 30);
   const warnings: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "warning") warnings.push(message.text());
   });
 
-  // Deep link на реальный объект: при устаревших данных он не должен открыть
-  // карточку, о которой нечего честно сказать.
+  // Канон: `stale` не скрывает слой — файл есть, дата среза честная, поэтому
+  // deep link на реальный объект открывает карточку.
   await page.goto(`./?work=${REAL_ID}`);
 
   const badge = page.locator("[data-facts-badge]");
@@ -85,44 +84,25 @@ test("S9: устаревшие данные — чипа, слоя и карто
   // `missing` проверяет третий тест этого файла.
   await expect(badge).toHaveAttribute("data-facts-status", "stale");
   await expect(badge).toContainText("устарел");
+  await expect(badge).toContainText(mskClock(generated));
 
-  await expect(
-    page.getByRole("button", { name: "Стройки и работы" }),
-  ).toHaveCount(0);
-  await expect(page.locator("[data-work-card]")).toHaveCount(0);
+  const chip = page.getByRole("button", { name: "Стройки и работы" });
+  await expect(chip).toBeVisible();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
 
-  // Слой успел смонтироваться на «loading» и должен быть снят вместе с
-  // источником, когда стало известно, что данные устарели.
-  await expect
-    .poll(
-      async () =>
-        page.evaluate(
-          ({ layers }) => {
-            const map = (window as unknown as { __map?: BrowserMap }).__map;
-            if (!map) return "map-not-ready";
-            return {
-              source: Boolean(map.getSource("works")),
-              layers: layers.filter((id) => map.getLayer(id)),
-            };
-          },
-          { layers: WORKS_LAYERS },
-        ),
-      { timeout: 30_000 },
-    )
-    .toEqual({ source: false, layers: [] });
+  // Deep link на реальный объект открывает карточку и при `stale`.
+  const card = page.locator("[data-work-card]");
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  await expect(card).toHaveAttribute("data-work-id", REAL_ID);
 
-  // Одна запись на переход, с названием слоя и датой данных.
-  await expect
-    .poll(() => warnings.filter((text) => text.includes("[S9]")).length, {
-      timeout: 15_000,
-    })
-    .toBeGreaterThan(0);
+  // Слой смонтирован и рисует объекты: данные не свежие, но они есть.
+  await waitForMapReady(page);
+  await waitForRenderedWorks(page);
+
+  // `stale` — не повод скрывать слой, поэтому записей `[S9]` быть не должно.
   await page.waitForTimeout(300);
   const s9 = warnings.filter((text) => text.includes("[S9]"));
-  expect(s9, `записей [S9]: ${JSON.stringify(s9)}`).toHaveLength(1);
-  expect(s9[0]).toContain("Стройки и работы");
-  expect(s9[0]).toContain("старше 24 ч");
-  expect(s9[0]).toContain("generated_at");
+  expect(s9, `записей [S9]: ${JSON.stringify(s9)}`).toEqual([]);
 });
 
 test("S9: свежие данные — чип и слой на месте, бейдж без «устарел»", async ({

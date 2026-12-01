@@ -42,15 +42,17 @@ const EXPECT = {
   wood: "#CFD9C2",
   wall: "#D8D6CC",
   roof: "#F6F3EA",
-  acid: "#BFE21A",
-  acidRoof: "#D4EF4E",
+  // CANON.md §II.1 (канон, не продукт): кислота #C9E52E, красный #E0222A,
+  // синий #1E63D6, бумага #F2F1EC. Продукт выровнен под эти значения.
+  acid: "#C9E52E",
+  acidRoof: "#C9E52E",
   ink: "#0B0B0C",
   line: "#2E2E30",
-  paper: "#F5F5F2",
+  paper: "#F2F1EC",
   road: "#FFFFFF",
   roadCasing: "#8A8A85",
-  danger: "#E21E28",
-  route: "#20568A",
+  danger: "#E0222A",
+  route: "#1E63D6",
   poiGreen: "#194751",
   poiMetro: "#C81E5F",
 } as const;
@@ -146,8 +148,10 @@ async function hideWeather(page: Page): Promise<boolean> {
       toggled = true;
     }
   }
-  await page.keyboard.press("Escape");
-  await expect(page.locator("[data-v2-layers-panel]")).toHaveCount(0);
+  // Панель остаётся в DOM; проверяем закрытое состояние и что пилюля
+  // действительно переключает её обратно, а не ждём удаления списка.
+  await page.locator("[data-v2-layers-pill]").click();
+  await expect(page.locator("[data-v2-layers]")).toHaveAttribute("data-open", "0");
   await page.waitForTimeout(1200);
   return toggled;
 }
@@ -329,7 +333,7 @@ async function measureFrame(page: Page): Promise<Record<RoleName, FrameSample>> 
       }
     }
 
-    const WALL = [0xd8, 0xd6, 0xcc];
+    const ROOF = [0xf6, 0xf3, 0xea];
     const stats = (list: [number, number, number][], wall = false) => {
       if (!list.length) {
         return {
@@ -350,9 +354,9 @@ async function measureFrame(page: Page): Promise<Record<RoleName, FrameSample>> 
         const key = rgb.map((v) => Math.round(v / 2) * 2).join(",");
         buckets[key] = (buckets[key] ?? 0) + 1;
         if (
-          Math.abs(rgb[0] - WALL[0]) <= 6 &&
-          Math.abs(rgb[1] - WALL[1]) <= 6 &&
-          Math.abs(rgb[2] - WALL[2]) <= 6
+          Math.abs(rgb[0] - ROOF[0]) <= 6 &&
+          Math.abs(rgb[1] - ROOF[1]) <= 6 &&
+          Math.abs(rgb[2] - ROOF[2]) <= 6
         ) {
           wallHits += 1;
         }
@@ -573,7 +577,8 @@ test.describe("пиксели кадра /v2/app", () => {
         delta(sample.modal as [number, number, number], expected),
         `${role}: ${hexOf(sample.modal as [number, number, number])} vs ${EXPECT[role]}`,
       ).toBeLessThanOrEqual(6);
-      // Средний тон тоже не должен «уехать» — значит градиентов нет.
+      // Плоскость роли: средний тон тоже не должен «уехать» — градиентов нет
+      // (как в origin/main: проверка для всех ролей, включая узкую воду).
       expect(
         delta(sample.mean as [number, number, number], expected),
         `${role}: средний тон`,
@@ -581,12 +586,22 @@ test.describe("пиксели кадра /v2/app", () => {
     }
   });
 
-  test("4. стены домов — ±6 к #D8D6CC и плоские (одна краска)", async ({ page }) => {
+  test("4. крыши домов — ±6 к #F6F3EA и плоские (одна краска)", async ({ page }) => {
     test.setTimeout(300_000);
     await page.goto("v2/app/");
     await waitForMap(page);
     await hideWeather(page);
     await hideInkOverlays(page);
+
+    // Плоский оттиск (pitch 0) кладёт в кадр меньше домов, чем диорама 55°:
+    // поднимаем зум на ступень, чтобы выборка стен набралась в той же сцене.
+    await page.evaluate(() => {
+      const map = (
+        window as unknown as { __map?: { jumpTo: (o: { zoom: number }) => void } }
+      ).__map;
+      map?.jumpTo({ zoom: 16.35 });
+    });
+    await page.waitForTimeout(3000);
 
     const frame = await measureFrame(page);
     const walls = frame.building;
@@ -596,18 +611,17 @@ test.describe("пиксели кадра /v2/app", () => {
         `в допуске стен ${walls.wallShare.toFixed(1)} %`,
     );
     expect(walls.n, "точек на домах").toBeGreaterThan(400);
-    // Стена — тёмная плоская краска дома, а не мода кадра: при ракурсе 18°/55°
-    // сверху видно больше крыш, и мода — крыша (проверять её как «стену»
-    // значило бы проверять не тот тон).
-    expect(walls.wall, "краска стены найдена").not.toBeNull();
-    expect(walls.wallPaintShare, "доля стены в пикселях домов").toBeGreaterThan(35);
+    // Плоский оттиск (pitch 0): фасадов в кадре нет, дом — это крыша. Мода
+    // кадра и «частая краска» дома должны совпадать с канонной крышей.
+    expect(walls.wall, "краска крыши найдена").not.toBeNull();
+    expect(walls.wallPaintShare, "доля крыши в пикселях домов").toBeGreaterThan(35);
     const wallRgb = walls.wall as [number, number, number];
     expect(
-      delta(wallRgb, rgbOf(EXPECT.wall)),
-      `стена ${hexOf(wallRgb)} vs ${EXPECT.wall}`,
+      delta(wallRgb, rgbOf(EXPECT.roof)),
+      `крыша ${hexOf(wallRgb)} vs ${EXPECT.roof}`,
     ).toBeLessThanOrEqual(6);
-    // Плоская заливка: почти все пиксели дома — в допуске одного тона.
-    expect(walls.wallShare, "доля стен в одном тоне").toBeGreaterThan(40);
+    // Одна краска: почти все пиксели дома — в допуске одного тона.
+    expect(walls.wallShare, "доля крыши в одном тоне").toBeGreaterThan(40);
   });
 });
 
@@ -832,7 +846,7 @@ test.describe("кадры", () => {
 
     await page.locator("[data-v2-layers-pill]").click();
     await expect(page.locator("[data-v2-layers-panel]")).toBeVisible();
-    await page.locator("[data-v2-group='works']").click();
+    await page.locator('[data-v2-chip="works"]').click();
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(SHOTS_DIR, "v2-palette-layers.png") });
 
