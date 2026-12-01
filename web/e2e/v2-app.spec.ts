@@ -138,7 +138,7 @@ test.describe("v2 · первый экран (app)", () => {
       /noindex/,
     );
 
-    // Hazard 8 px и служебная полоса 40 px — по вычисленным стилям.
+    // Жёлто-чёрная hazard-лента — 8 px по верхней кромке, под островами.
     await expect(page.locator("[data-v2-hazard]")).toHaveCSS("height", "8px");
     await expect(page.locator("[data-v2-bar]")).toHaveCSS("height", "40px");
     // Блок 3: футер — остров 4 (тики 8 + таймлайн 64 + строка 44 + рамки).

@@ -333,7 +333,7 @@ async function measureFrame(page: Page): Promise<Record<RoleName, FrameSample>> 
       }
     }
 
-    const WALL = [0xd8, 0xd6, 0xcc];
+    const ROOF = [0xf6, 0xf3, 0xea];
     const stats = (list: [number, number, number][], wall = false) => {
       if (!list.length) {
         return {
@@ -354,9 +354,9 @@ async function measureFrame(page: Page): Promise<Record<RoleName, FrameSample>> 
         const key = rgb.map((v) => Math.round(v / 2) * 2).join(",");
         buckets[key] = (buckets[key] ?? 0) + 1;
         if (
-          Math.abs(rgb[0] - WALL[0]) <= 6 &&
-          Math.abs(rgb[1] - WALL[1]) <= 6 &&
-          Math.abs(rgb[2] - WALL[2]) <= 6
+          Math.abs(rgb[0] - ROOF[0]) <= 6 &&
+          Math.abs(rgb[1] - ROOF[1]) <= 6 &&
+          Math.abs(rgb[2] - ROOF[2]) <= 6
         ) {
           wallHits += 1;
         }
@@ -577,23 +577,31 @@ test.describe("пиксели кадра /v2/app", () => {
         delta(sample.modal as [number, number, number], expected),
         `${role}: ${hexOf(sample.modal as [number, number, number])} vs ${EXPECT[role]}`,
       ).toBeLessThanOrEqual(6);
-      // Для узкой воды среднее включает сглаженные пиксели границы берега;
-      // модальный цвет и его доля выше проверяют именно плоскую краску.
-      if (role !== "water") {
-        expect(
-          delta(sample.mean as [number, number, number], expected),
-          `${role}: средний тон`,
-        ).toBeLessThanOrEqual(8);
-      }
+      // Плоскость роли: средний тон тоже не должен «уехать» — градиентов нет
+      // (как в origin/main: проверка для всех ролей, включая узкую воду).
+      expect(
+        delta(sample.mean as [number, number, number], expected),
+        `${role}: средний тон`,
+      ).toBeLessThanOrEqual(8);
     }
   });
 
-  test("4. стены домов — ±6 к #D8D6CC и плоские (одна краска)", async ({ page }) => {
+  test("4. крыши домов — ±6 к #F6F3EA и плоские (одна краска)", async ({ page }) => {
     test.setTimeout(300_000);
     await page.goto("v2/app/");
     await waitForMap(page);
     await hideWeather(page);
     await hideInkOverlays(page);
+
+    // Плоский оттиск (pitch 0) кладёт в кадр меньше домов, чем диорама 55°:
+    // поднимаем зум на ступень, чтобы выборка стен набралась в той же сцене.
+    await page.evaluate(() => {
+      const map = (
+        window as unknown as { __map?: { jumpTo: (o: { zoom: number }) => void } }
+      ).__map;
+      map?.jumpTo({ zoom: 16.35 });
+    });
+    await page.waitForTimeout(3000);
 
     const frame = await measureFrame(page);
     const walls = frame.building;
@@ -603,19 +611,17 @@ test.describe("пиксели кадра /v2/app", () => {
         `в допуске стен ${walls.wallShare.toFixed(1)} %`,
     );
     expect(walls.n, "точек на домах").toBeGreaterThan(400);
-    // Стена — тёмная плоская краска дома, а не мода кадра: при ракурсе 18°/55°
-    // сверху видно больше крыш, и мода — крыша (проверять её как «стену»
-    // значило бы проверять не тот тон).
-    expect(walls.wall, "краска стены найдена").not.toBeNull();
-    expect(walls.wallPaintShare, "доля стены в пикселях домов").toBeGreaterThan(35);
+    // Плоский оттиск (pitch 0): фасадов в кадре нет, дом — это крыша. Мода
+    // кадра и «частая краска» дома должны совпадать с канонной крышей.
+    expect(walls.wall, "краска крыши найдена").not.toBeNull();
+    expect(walls.wallPaintShare, "доля крыши в пикселях домов").toBeGreaterThan(35);
     const wallRgb = walls.wall as [number, number, number];
     expect(
-      delta(wallRgb, rgbOf(EXPECT.wall)),
-      `стена ${hexOf(wallRgb)} vs ${EXPECT.wall}`,
+      delta(wallRgb, rgbOf(EXPECT.roof)),
+      `крыша ${hexOf(wallRgb)} vs ${EXPECT.roof}`,
     ).toBeLessThanOrEqual(6);
-    // При ракурсе 18°/55° крыши входят в выборку; долю стены сверяем с
-    // частой краской стены выше, а не требуем 40 % от всех пикселей дома.
-    expect(walls.wallShare, "доля стен в одном тоне").toBeGreaterThan(35);
+    // Одна краска: почти все пиксели дома — в допуске одного тона.
+    expect(walls.wallShare, "доля крыши в одном тоне").toBeGreaterThan(40);
   });
 });
 

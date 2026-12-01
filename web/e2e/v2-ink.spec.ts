@@ -548,7 +548,7 @@ test.describe("маршруты и изохроны v2", () => {
     // проверяем, что до включения слои погашены, после — оживают ровно по чипу,
     // а изохроны остаются погашенными всегда.
     await page.locator("[data-v2-layers-pill]").click();
-    await page.locator("[data-v2-group='works']").click();
+    // Панель слоёв — плоский список: все строки видны сразу, аккордеонов нет.
     const routes = page.locator('[data-v2-chip="routes"]');
     await expect(routes).toBeVisible();
     if ((await routes.getAttribute("aria-checked")) !== "true") await routes.click();
@@ -574,13 +574,9 @@ test.describe("маршруты и изохроны v2", () => {
     expect(afterToggle.rendered, "маршрутов без выбора дома не рисуется").toBe(0);
     expect(afterToggle.isochroneFill, "изохроны в v2 не включаются").toBe("none");
 
-    // Выключили чип — снова погашено. Панель помнит раскрытую группу, поэтому
-    // кликаем по чипу, только если он уже виден, иначе раскрываем «Стройки».
+    // Выключили чип — снова погашено. Список плоский: строка видна сразу.
     await page.locator("[data-v2-layers-pill]").click();
     const routesAgain = page.locator('[data-v2-chip="routes"]');
-    if (!(await routesAgain.isVisible())) {
-      await page.locator("[data-v2-group='works']").click();
-    }
     await routesAgain.click();
     await page.keyboard.press("Escape");
     await page.waitForTimeout(400);
@@ -946,7 +942,6 @@ test.describe("кадры", () => {
 
     await page.locator("[data-v2-layers-pill]").click();
     await expect(page.locator("[data-v2-layers-panel]")).toBeVisible();
-    await page.locator("[data-v2-group='works']").click();
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(SHOTS_DIR, "v2-ink-layers.png") });
 

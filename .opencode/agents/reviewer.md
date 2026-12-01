@@ -1,6 +1,7 @@
 ---
 description: Read-only reviewer. Checks diffs, data consistency and regressions; never edits.
 mode: subagent
+model: opencode-go/deepseek-v4.1-flash
 permissions:
   - action: edit
     resource: "*"

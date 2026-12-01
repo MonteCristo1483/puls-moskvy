@@ -210,7 +210,7 @@ test.describe("ракурс", () => {
     expect(applied.zoom).toBeCloseTo(15.35, 1);
   });
 
-  test("2. ?fov=&pitch= ставит пару, мусор и выход за границы зажимаются", async ({ page }) => {
+  test("2. ?fov= ставит FOV, ?pitch= зажат до 0 (плоский оттиск), мусор — дефолт", async ({ page }) => {
     test.setTimeout(240_000);
     const read = async () => {
       await waitForMap(page);
@@ -231,7 +231,9 @@ test.describe("ракурс", () => {
         `zoom ${pair.zoom.toFixed(2)}`,
     );
     expect(pair.fov).toBeCloseTo(22, 1);
-    expect(pair.pitch).toBeCloseTo(50, 1);
+    // Плоский оттиск: `maxPitch: 0` в camera-v2.ts, поэтому наклон зажат до 0,
+    // даже если ссылка просит 50°.
+    expect(pair.pitch).toBeCloseTo(V2_CAMERA.maxPitch ?? 0, 1);
     expect(pair.zoom).toBeCloseTo(15.35, 1);
 
     // За границами — зажим, а не «как получилось».
@@ -243,7 +245,8 @@ test.describe("ракурс", () => {
         `${V2_CAMERA_LIMITS.pitch.min}–${V2_CAMERA_LIMITS.pitch.max})`,
     );
     expect(clamped.fov).toBeCloseTo(V2_CAMERA_LIMITS.fov.max, 1);
-    expect(clamped.pitch).toBeCloseTo(V2_CAMERA_LIMITS.pitch.max, 1);
+    // Наклон невозможен ни при каком значении: предел 0, а не 58.
+    expect(clamped.pitch).toBeCloseTo(V2_CAMERA.maxPitch ?? 0, 1);
 
     // Не число — дефолт сайта.
     await page.goto("v2/app/?fov=abc&pitch=");
@@ -283,7 +286,7 @@ test.describe("ракурс", () => {
 test.describe("геометрия", () => {
   test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 
-  test("4. сжатие ≤1,55 и меньше штатного; охват кадра от FOV не зависит", async ({ page }) => {
+  test("4. плоский оттиск: сжатия нет (1,00 ±0,01); охват кадра от FOV не зависит", async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto("v2/app/");
     await waitForMap(page);
@@ -295,7 +298,12 @@ test.describe("геометрия", () => {
         `сжатие ${chosen.convergence.toFixed(2)}, ширина ${Math.round(chosen.widthM)} м`,
     );
     expect(chosen.fov).toBeCloseTo(V2_CAMERA.fov, 1);
-    expect(chosen.convergence, "сжатие выбранной пары").toBeLessThanOrEqual(MAX_CONVERGENCE);
+    expect(chosen.pitch, "наклон зажат до 0").toBeCloseTo(V2_CAMERA.maxPitch ?? 0, 1);
+    // При pitch 0 верх и низ кадра в одном масштабе: перспективного сжатия нет.
+    expect(
+      Math.abs(chosen.convergence - 1),
+      "сжатие выбранной пары",
+    ).toBeLessThanOrEqual(0.01);
 
     await setView(page, { fov: STOCK_FOV, pitch: V2_CAMERA.pitch });
     const stock = await frameGeometry(page);
@@ -303,7 +311,11 @@ test.describe("геометрия", () => {
       `[camera] штатный FOV: fov ${stock.fov}°, сжатие ${stock.convergence.toFixed(2)}, ` +
         `ширина ${Math.round(stock.widthM)} м`,
     );
-    expect(chosen.convergence, "уже, чем штатный FOV").toBeLessThan(stock.convergence - 0.1);
+    // Оттиск плоский при любом FOV: сжатие тоже 1,00 ±0,01.
+    expect(
+      Math.abs(stock.convergence - 1),
+      "сжатие при штатном FOV",
+    ).toBeLessThanOrEqual(0.01);
 
     // Охват — свойство зума, а не FOV: кадр не «съёжился», изменилась проекция.
     const widthDelta = Math.abs(chosen.widthM - stock.widthM);

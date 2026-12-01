@@ -24,6 +24,7 @@ import { mountSilhouette } from "./silhouette";
 import { BONUS_KEYS, BONUS_TO_LAYER, OVERLAYS_SOURCE, PENALTY_LABELS, PENALTY_TO_KIND, POI_LABELS, POI_LABEL_LAYER, POI_LABEL_SOURCE, POI_LAYER_DEFS, POI_NEAR_DISTRICTS, POI_PIXEL_RATIO, POI_TO_BONUS, POI_TO_ICON, REDZONE_FILL_MIN_ZOOM, REDZONE_LINE_LAYERS, REDZONE_MIN_ZOOM, makePoiIconImage, makePoiLabelImage, makeRedPinEl, poiIconExpression, poiIconName, poiLabelImageName, poiLayers } from "./poi";
 import type { PoiPlateStyle, PoiProps, RedzoneProps } from "./poi";
 import { BASEMAP_URL, BUILDINGS_URL, INDEX_URL, MANIFEST_URL, OVERLAYS_URL, ROUTES_URL, fetchGzipJson, fetchPmtilesTile, getPmtilesProtocol, pmtilesRamCache } from "./tiles";
+import { DATA_BASE } from "../lib/data-base";
 import type { BuildingMeta, BuildingProps, BuildingRoutes, CompactSearchIndex, DistrictEntry, DistrictManifest, FlatRoutes, IsoGeometry } from "./tiles";
 
 let pmtilesProtocolReady = false;
@@ -87,8 +88,12 @@ export type MapSkinV2 = {
 export type MapCameraV2 = {
   /** Вертикальный угол обзора, градусы (0–180). */
   fov: number;
-  /** Наклон камеры, градусы. Должен быть ≤ `maxPitch` (58 в движке). */
+  /** Наклон камеры, градусы. Должен быть ≤ `maxPitch`. */
   pitch: number;
+  /** Поворот кадра, градусы. Не задан — прежние -25° (v1). */
+  bearing?: number;
+  /** Предел наклона; не задан — 58° как у v1. */
+  maxPitch?: number;
 };
 
 // Всё состояние компонента карты, которое нужно движку. Поля — ровно те, что
@@ -368,7 +373,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       if (cached) return Promise.resolve(cached);
       const pending = poiRequests[id];
       if (pending) return pending;
-      const request = fetchJson(`data/districts/${id}/poi.geojson`)
+      const request = fetchJson(`${DATA_BASE}districts/${id}/poi.geojson`)
         .then((data) => {
           const features = (data as GCollection<PoiProps>).features ?? [];
           poiByDistrict[id] = features;
@@ -431,7 +436,7 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       if (cached) return Promise.resolve(cached);
       const pending = redzoneRequests[id];
       if (pending) return pending;
-      const request = fetchJson(`data/districts/${id}/redzones.geojson`)
+      const request = fetchJson(`${DATA_BASE}districts/${id}/redzones.geojson`)
         .then((data) => {
           const features = (data as GCollection<RedzoneProps>).features ?? [];
           redzoneByDistrict[id] = features;
@@ -1102,8 +1107,8 @@ export function mountMap(ctx: MapEngineContext): (() => void) | undefined {
       // P3.5b: наклон кадра (v2) переопределяется ракурсом; FOV ставится
       // сразу после создания карты (ниже), потому что он не в опциях MapLibre.
       pitch: camera?.pitch ?? 55,
-      bearing: -25,
-      maxPitch: 58,
+      bearing: camera?.bearing ?? -25,
+      maxPitch: camera?.maxPitch ?? 58,
       // Perf-1: тайлы появляются сразу, без 300-мс «всплытия» по одному
       // (на 20 тайлах это читалось как «карта дёргается кусками»).
       // 0 не дало заметного мерцания — оставляем его.

@@ -201,7 +201,7 @@ test.describe("v2 · плита стиля", () => {
       const bad: { tag: string; size: number; text: string }[] = [];
       for (const el of document.querySelectorAll<HTMLElement>(".v2-root *")) {
         const style = getComputedStyle(el);
-        const isRed = style.backgroundColor === "rgb(226, 30, 40)";
+        const isRed = style.backgroundColor === "rgb(224, 34, 42)";
         if (!isRed) continue;
         const own = Array.from(el.childNodes)
           .filter((node) => node.nodeType === Node.TEXT_NODE)
@@ -217,8 +217,8 @@ test.describe("v2 · плита стиля", () => {
 
     // Красная кнопка существует и набрана крупно: 4,32:1 ≥ 3:1 для крупного.
     const danger = page.locator("[data-v2-danger]");
-    await expect(danger).toHaveCSS("background-color", "rgb(226, 30, 40)");
-    await expect(danger).toHaveCSS("color", "rgb(245, 245, 242)");
+    await expect(danger).toHaveCSS("background-color", "rgb(224, 34, 42)");
+    await expect(danger).toHaveCSS("color", "rgb(242, 241, 236)");
     const size = await danger.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(size).toBeGreaterThanOrEqual(24);
     expect(contrast(TOKENS.paper, TOKENS.danger)).toBeGreaterThanOrEqual(3);

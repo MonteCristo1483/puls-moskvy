@@ -16,14 +16,17 @@ import LayerHostV2 from "./LayerHostV2";
 import LayersV2 from "./layers-v2";
 import { V2_PALETTE, V2_TONES } from "./palette-v2";
 import PerfHudV2, { usePerfFlag } from "./perf-hud-v2";
-import PlateOverlay, { usePlateMode } from "./plate-v2";
 import SceneToggleV2 from "./scene-toggle-v2";
 import SearchV2 from "./search-v2";
 import { useFacadeTone, useV2Session } from "./session";
-import SheetOverlay, { useSheetMode } from "./sheet-v2";
 import { useSkyMode } from "./sky-v2";
 import TelemetryV2 from "./telemetry-v2";
 import TimelineV2 from "./timeline-v2";
+import { useEffect, useState } from "react";
+
+/** Палитра хрома: `?variant=b|c`, без параметра — «a» (как было). */
+const VARIANTS = ["a", "b", "c"] as const;
+type ChromeVariant = (typeof VARIANTS)[number];
 
 /** Легенда — те же HEX, что в палитре карты (не «похожие на глаз»). */
 const legendRows = (wallHex: string) => [
@@ -35,29 +38,29 @@ const legendRows = (wallHex: string) => [
 
 export default function AppScreen() {
   const session = useV2Session();
-  // P3.4: бумажный лист — вариант кадра за `?sheet=marks|full`. По умолчанию
-  // `off`: `SheetOverlay` не рендерится вовсе (0 элементов), а сцена не меняет
-  // ни размеров, ни фона.
-  const sheetMode = useSheetMode();
   // P3.4: тон «стена/крыша» из `?tone=soft|hard` — тем же тоном красим
   // плашку «ДОМА» в легенде, чтобы HEX на экране не врал.
   const tone = useFacadeTone();
-  // P3.5: плита-основание — тёмный торец за `?plate=edge|plate`. По умолчанию
-  // `off`: `PlateOverlay` не рендерится вовсе (0 элементов), канвас не меняет
-  // размеров, контролы стоят там же, где без плиты.
-  const plateMode = usePlateMode();
   // P3.6b: погода оверлеем — `?sky=off|auto|clear|rain|snow|fog`; по умолчанию
   // `off`, то есть кадр не меняется ни на пиксель.
   const sky = useSkyMode();
   // P3.6b: `?perf=1` — fps и p95 в шапке острова (замер владельца на телефоне).
   const perf = usePerfFlag();
+  // Палитра хрома: по умолчанию C (острова бумажные, шапка и футер чёрные).
+  // `?variant=a|b` остаётся для сравнения; читаем только на клиенте — SSR не
+  // знает search, иначе разметка разойдётся при гидрации.
+  const [variant, setVariant] = useState<ChromeVariant>("c");
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("variant");
+    if (raw && (VARIANTS as readonly string[]).includes(raw)) {
+      setVariant(raw as ChromeVariant);
+    }
+  }, []);
 
   return (
-    <div className="v2app" data-v2="app">
+    <div className="v2app" data-v2="app" data-variant={variant}>
       <main
         className="v2app-stage"
-        data-sheet-mode={sheetMode}
-        data-plate-mode={plateMode}
         aria-label="Карта Москвы — первый экран v2"
       >
         <div ref={session.containerRef} className="v2app-canvas" data-v2-map="1" />
@@ -122,14 +125,6 @@ export default function AppScreen() {
           minutes={session.clockMinutes}
           sky={sky}
         />
-
-        {/* P3.5: плита-основание — тёмный торец с hazard-кантом. Только DOM,
-            z ниже листа: карта → плита → бумага → острова → лист. */}
-        <PlateOverlay mode={plateMode} />
-
-        {/* P3.4: бумажный лист/рамка/кроп-марки/линейки — только DOM, поверх
-            канваса и целиком прозрачен для указателя. */}
-        <SheetOverlay mode={sheetMode} />
 
         {/* Низ: острова 3 (слои) и 4 (служебный футер) — одна колонка. */}
         <div className="v2app-bottom">

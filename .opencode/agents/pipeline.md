@@ -1,6 +1,7 @@
 ---
 description: Data pipeline and scoring specialist. Owns pipeline/, config/, data/, docs/decisions.md. Does not touch web/.
 mode: all
+model: opencode-go/deepseek-v4.1-flash
 permissions:
   - action: edit
     resource: "*"
