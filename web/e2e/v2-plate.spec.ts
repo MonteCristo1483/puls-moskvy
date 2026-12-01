@@ -1038,7 +1038,21 @@ test.describe("v2 · плита-основание (?plate=off|edge|plate)", () 
         const element = document.querySelector(selector);
         if (!element) return null;
         const computed = getComputedStyle(element);
-        return { color: computed.color, background: computed.backgroundColor };
+        // Фон текста хрома ищем у первого непрозрачного предка: у самой подписи
+        // он прозрачный, а панель бара/дока меняет тон по `data-scene-tone`
+        // (день — чернила, ночь — бумага), поэтому константа тут врёт.
+        let node: Element | null = element;
+        let background = "";
+        while (node) {
+          const bg = getComputedStyle(node).backgroundColor;
+          const alpha = bg.startsWith("rgba(") ? Number.parseFloat(bg.slice(bg.lastIndexOf(",") + 1)) : 1;
+          if (bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)" && alpha > 0) {
+            background = bg;
+            break;
+          }
+          node = node.parentElement;
+        }
+        return { color: computed.color, background };
       };
       const band = document.querySelector('[data-v2-plate-edge="bottom"]');
       const arm = document.querySelector("[data-v2-plate-arm]");
@@ -1061,10 +1075,11 @@ test.describe("v2 · плита-основание (?plate=off|edge|plate)", () 
     const pairs: [string, string, string][] = [
       ["кронштейн на полосе", rgbToHex(styles.armBg), rgbToHex(styles.bandBg)],
       ["лип-линия на полосе", rgbToHex(styles.lipBorder), rgbToHex(styles.bandBg)],
-      // Текст хрома лежит на панели дока #121214 (у самих элементов фон
-      // прозрачный, поэтому пару задаём токеном, а не computed background).
-      ["марка на панели", rgbToHex(styles.brand?.color ?? ""), TOKENS.panel],
-      ["лицензия на панели", rgbToHex(styles.license?.color ?? ""), TOKENS.panel],
+      // Текст хрома — против реального фона его панели (первый непрозрачный
+      // предок). Раньше здесь стояла константа `TOKENS.panel #121214`, и ночью
+      // (`?t=19:00`, бумажный хром) тест мерил 1,05:1 при реальных 17,40:1.
+      ["марка на фоне хрома", rgbToHex(styles.brand?.color ?? ""), rgbToHex(styles.brand?.background ?? "")],
+      ["лицензия на фоне хрома", rgbToHex(styles.license?.color ?? ""), rgbToHex(styles.license?.background ?? "")],
       ["масштаб на бумаге", rgbToHex(styles.scale?.color ?? ""), rgbToHex(styles.scale?.background ?? "")],
     ];
     let worst = Number.POSITIVE_INFINITY;
