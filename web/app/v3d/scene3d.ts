@@ -452,6 +452,12 @@ export type Scene3dOptions = {
    * Не задан — утверждённый кадр владельца: ни одного изменённого пикселя.
    */
   look?: "next" | "slate";
+  /**
+   * `?windows=off` — плоские стены без проёмов (`uWindowMix = 0`); без флага
+   * или `near` — окна по LOD, как раньше. Флаг тот же, что у 2D-слоя
+   * `buildings-facade`: одна приёмка «стена и окна» на обе сцены.
+   */
+  windows?: "near" | "off";
   onStatus?: (text: string) => void;
   onStats?: (stats: Scene3dStats) => void;
   /** Тап/клик по дому: id и свойства. Пустое место — null. */
@@ -652,6 +658,8 @@ export async function mountScene3d(
   const lookSlate = options.look === "slate";
   /** Общая для обоих флагов часть: ink-окна и кромка. */
   const lookStyled = lookNext || lookSlate;
+  /** `?windows=off`: окна выключены независимо от LOD (кадр «плоские стены»). */
+  const windowsOff = options.windows === "off";
 
   const canvas = document.createElement("canvas");
   canvas.className = "v3d-canvas";
@@ -1542,7 +1550,9 @@ export async function mountScene3d(
     windowStretch = stretch;
     const windowMix = smoothstep(WINDOW_PX.off, WINDOW_PX.on, windowPxEff);
     lod.uHeightMix.value = heightMix;
-    lod.uWindowMix.value = windowMix;
+    // `?windows=off`: проёмы не рисуются ни при каком LOD; snapshot().windowsOn
+    // читает то же значение, поэтому off видно числом, а не «на глаз».
+    lod.uWindowMix.value = windowsOff ? 0 : windowMix;
     lod.uWindowStretch.value = stretch;
     /**
      * `?look=next|slate`: кромка чуть толще при близкой камере. Это НЕ новая

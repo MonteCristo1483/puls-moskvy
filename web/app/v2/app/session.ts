@@ -533,6 +533,8 @@ export function useV2Session(): V2Session {
             // ?look=next — экспериментальный вид (окна-ink, редкая краска);
             // без флага — undefined, то есть утверждённый кадр байт в байт.
             look: readLookParam(search) ?? undefined,
+            // ?windows=off — плоские стены: тот же флаг, что у 2D-слоя окон.
+            windows: readWindowsMode(search),
             // Кадр продукта — не плоский план: высота 760 м даёт объём и окна
             // (тот же ракурс, что в p2b-phone: Матросская Тишина и квартал).
             view: { height: 760, cx: 325, cz: 240 },
