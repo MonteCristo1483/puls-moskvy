@@ -23,6 +23,10 @@ export type V2Camera = {
   fov: number;
   /** Наклон камеры. Больше — ближе к взгляду «сверху-вбок». */
   pitch: number;
+  /** Поворот кадра, градусы. 0 — север вверху (плоский оттиск). */
+  bearing?: number;
+  /** Предел наклона для пользователя. 0 — наклон запрещён. */
+  maxPitch?: number;
 };
 
 /**
@@ -42,7 +46,9 @@ export type V2Camera = {
  */
 export const V2_CAMERA: V2Camera = {
   fov: 18,
-  pitch: 55,
+  pitch: 0,
+  bearing: 0,
+  maxPitch: 0,
 };
 
 /**
@@ -84,5 +90,7 @@ export function readCamera(search: string): V2Camera {
       pitch === null
         ? V2_CAMERA.pitch
         : clamp(pitch, V2_CAMERA_LIMITS.pitch.min, V2_CAMERA_LIMITS.pitch.max),
+    bearing: V2_CAMERA.bearing,
+    maxPitch: V2_CAMERA.maxPitch,
   };
 }

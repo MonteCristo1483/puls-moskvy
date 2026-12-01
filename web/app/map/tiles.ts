@@ -1,15 +1,16 @@
 import type { Position } from "geojson";
 import { Protocol } from "pmtiles";
 import type { BuildingBreakdown } from "../building-sheet";
+import { DATA_BASE } from "../lib/data-base";
 
-// Пути относительные — статический экспорт живёт в подпапке
-// basePath (/puls-moskvy на GitHub Pages).
-export const BUILDINGS_URL = "data/buildings.pmtiles";
-export const BASEMAP_URL = "data/basemap.pmtiles";
+// Пути абсолютные от basePath (`/puls-moskvy/`): страница продукта живёт в
+// `/v2/app/`, поэтому относительный `data/…` дал бы `/v2/app/data/…` → 404.
+export const BUILDINGS_URL = `${DATA_BASE}buildings.pmtiles`;
+export const BASEMAP_URL = `${DATA_BASE}basemap.pmtiles`;
 // Красные зоны, POI и деревья — единые тайлы на всю Москву (z8–16).
-export const OVERLAYS_URL = "data/overlays.pmtiles";
-export const MANIFEST_URL = "data/districts/manifest.json";
-export const INDEX_URL = "data/index.json.gz";
+export const OVERLAYS_URL = `${DATA_BASE}overlays.pmtiles`;
+export const MANIFEST_URL = `${DATA_BASE}districts/manifest.json`;
+export const INDEX_URL = `${DATA_BASE}index.json.gz`;
 
 // Протокол pmtiles регистрируем один раз за жизнь вкладки. Не на уровне
 // модуля: static export пререндерится в Node, где нет window и MapLibre.
@@ -117,9 +118,9 @@ export type BuildingRoutes = {
 };
 export type FlatRoutes = Record<string, { minutes: number; coordinates: Position[] }>;
 export const ROUTES_URL = (districtId: number, shard: number) =>
-  `data/routes/${districtId}/${shard}.json.gz`;
+  `${DATA_BASE}routes/${districtId}/${shard}.json.gz`;
 export const ISOCHRONE_URL = (districtId: number, shard: number) =>
-  `data/isochrones/${districtId}/${shard}.json.gz`;
+  `${DATA_BASE}isochrones/${districtId}/${shard}.json.gz`;
 // Изохроны 5/10/15 минут — шард выбранного района.
 export type IsoGeometry = { type: "Polygon" | "MultiPolygon"; coordinates: unknown };
 export type IsochroneData = Record<string, IsoGeometry>;

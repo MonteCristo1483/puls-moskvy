@@ -16,10 +16,11 @@ import { PMTiles } from "pmtiles";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { MAX_TILE_ZOOM, MIN_TILE_ZOOM, TILE_EXTENT, tilePointToMeters, type XY } from "./projection";
+import { DATA_BASE } from "../lib/data-base";
 
 export { MAX_TILE_ZOOM, MIN_TILE_ZOOM, TILE_EXTENT };
 
-export const ARCHIVE_URL = "/puls-moskvy/data/buildings.pmtiles";
+export const ARCHIVE_URL = `${DATA_BASE}buildings.pmtiles`;
 const LAYER = "buildings";
 
 const DEFAULT_HEIGHT = 12;

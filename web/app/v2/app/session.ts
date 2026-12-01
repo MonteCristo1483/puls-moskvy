@@ -16,7 +16,7 @@
 // строк: импорт `timeline.tsx`/`solar.ts` втянул бы в чанк маршрута целые
 // компоненты, которых на этом экране нет.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { BuildingBreakdown, SelectedBuilding } from "../../building-sheet";
@@ -28,6 +28,8 @@ import type { BuildingRoutes, FlatRoutes, IsoGeometry } from "../../map/tiles";
 import { readCamera } from "./camera-v2";
 import { V2_MAP_LIGHT, readFacadeTone, v2Palette } from "./palette-v2";
 import type { V2Tone } from "./palette-v2";
+import { sceneToneAt } from "./scene-tone";
+import type { SceneTone } from "./scene-tone";
 import type {
   Scene3dHandle,
   Scene3dPick,
@@ -188,7 +190,7 @@ const SCENE_LOAD_ERROR =
 // ── P3.6c · флаг 3D-сцены ───────────────────────────────────────────────────
 //
 // `?scene=3d` монтирует в `.v2app-canvas` сцену Three.js вместо MapLibre.
-// Флаг читается ТОЛЬКО эффектом на клиенте (SSR-безопасно, как `usePlateMode`):
+// Флаг читается ТОЛЬКО эффектом на клиенте (SSR-безопасно, как `useSkyMode`):
 // при выключенном флаге не создаётся ни узел сцены, ни листенер, ни чанк —
 // MapLibre поднимается ровно как раньше.
 
@@ -309,6 +311,8 @@ export type V2Session = {
   visible: Visibility;
   clockMinutes: number | null;
   nowMinutes: number | null;
+  /** Тон 3D-сцены для `data-scene-tone` на корне; null до первого расчёта. */
+  sceneTone: SceneTone | null;
   searchItems: SearchItem[];
   deepLinkError: string | null;
   notice: string | null;
@@ -696,12 +700,22 @@ export function useV2Session(): V2Session {
 
   const clearDeepLinkError = () => setDeepLinkError(null);
 
+  // Пакет 1: тон сцены для корня экрана. Живой режим — текущая московская
+  // минута (`nowMinutes` уже тикает раз в минуту из эффекта таймлайна),
+  // выбранный час — `clockMinutes`. Нового таймера/опроса нет.
+  const sceneMinutes = clockMinutes ?? nowMinutes;
+  const sceneTone = useMemo<SceneTone | null>(
+    () => (sceneMinutes === null ? null : sceneToneAt(sceneMinutes).tone),
+    [sceneMinutes],
+  );
+
   return {
     containerRef,
     selected,
     visible,
     clockMinutes,
     nowMinutes,
+    sceneTone,
     searchItems,
     tenure,
     deepLinkError,

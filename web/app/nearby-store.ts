@@ -15,6 +15,7 @@ import type { RefObject } from "react";
 import { NEARBY_LABELS, nearbyFromPois } from "./nearby";
 import type { LonLat, NearbyPoiFeature, NearbyRow } from "./nearby";
 import { MANIFEST_URL } from "./map/tiles";
+import { DATA_BASE } from "./lib/data-base";
 
 type DistrictEntry = { id: number; bbox: [number, number, number, number] };
 
@@ -75,7 +76,7 @@ function loadDistrictPois(districtId: number): Promise<NearbyPoiFeature[] | null
   let request = poiRequests.get(districtId);
   if (!request) {
     request = fetchJsonOrNull<{ features?: NearbyPoiFeature[] }>(
-      `data/districts/${districtId}/poi.geojson`,
+      `${DATA_BASE}districts/${districtId}/poi.geojson`,
     ).then((data) => data?.features ?? null);
     poiRequests.set(districtId, request);
   }
@@ -89,7 +90,7 @@ function loadBuildingPoints(
   let request = pointsRequests.get(districtId);
   if (!request) {
     request = fetchJsonOrNull<BuildingIndexRow[]>(
-      `data/districts/${districtId}/buildings-index.json`,
+      `${DATA_BASE}districts/${districtId}/buildings-index.json`,
     ).then((rows) => {
       if (!rows) return null;
       const points = new Map<number, LonLat>();
