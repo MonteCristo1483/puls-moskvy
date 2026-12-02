@@ -82,6 +82,24 @@ async function lookAtNow(page: Page): Promise<NowLook> {
   });
 }
 
+/**
+ * Ставит время шкалой таймлайна: указатель в начало полосы, затем к нужному
+ * часу (приём тот же, что в v2-scene3d-time.spec.ts:515). `+0.15` часа —
+ * запас от границы: `applyClientX` округляет `Math.round(ratio × 24)`, и на
+ * точной границе пиксель может уехать в соседний час.
+ */
+async function dragClockTo(page: Page, hour: number): Promise<void> {
+  const slider = page.locator("[data-v2-timeline-slider]");
+  const box = await slider.boundingBox();
+  if (!box) throw new Error("шкала таймлайна не найдена");
+  const y = box.y + box.height / 2;
+  const target = box.x + (box.width * (hour + 0.15)) / 24;
+  await page.mouse.move(box.x + 4, y);
+  await page.mouse.down();
+  await page.mouse.move(target, y, { steps: 6 });
+  await page.mouse.up();
+}
+
 test.describe("v2 · кнопка «Сейчас»: текст, контраст, тач-цель", () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 
@@ -194,5 +212,59 @@ test.describe("v2 · кнопка «Сейчас»: текст, контраст
 
     mkdirSync(SHOTS_DIR, { recursive: true });
     await page.screenshot({ path: join(SHOTS_DIR, "now-pressed.png") });
+  });
+
+  // Дефект с прода: страница открыта днём (фиксированное время — то же
+  // состояние, что после драга), время уводят в ночь, хром инвертируется, а
+  // после возврата на день кнопка оставалась светлой плашкой без текста.
+  // Проверяем именно обратный переход, а не только «день» и «ночь» по
+  // отдельности: он и был сломан.
+  test("5. день → ночь → день: после возврата текст «Сейчас» читается", async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto("v2/app/?t=10:14");
+    const now = page.locator("[data-v2-now]");
+    const app = page.locator(".v2app");
+    const timeline = page.locator("[data-v2-timeline]");
+    await expect(now).toBeVisible();
+    await expect(now).toHaveText("Сейчас");
+    // 10:14 днём — светлый хром, кнопка не нажата (фиксированное время).
+    await expect(app).toHaveAttribute("data-scene-tone", "light");
+    await expect(now).toHaveAttribute("aria-pressed", "false");
+    const start = await lookAtNow(page);
+
+    // Ночь: тянем шкалу на 02:00 — хром обязан стать ночным.
+    await dragClockTo(page, 2);
+    await expect(timeline).toHaveAttribute("data-v2-timeline-value", "02:00");
+    await expect(app).toHaveAttribute("data-scene-tone", "dark");
+    const night = await lookAtNow(page);
+    const nightRatio = contrast(parseRgb(night.color), parseRgb(night.background));
+    console.log(
+      `[now] ночь (02:00): ${night.color} на ${night.background} — ${nightRatio.toFixed(2)}:1`,
+    );
+    expect(nightRatio, "контраст в ночном хроме").toBeGreaterThanOrEqual(MIN_CONTRAST);
+
+    // День: возвращаем шкалу на 10:00 — тот самый обратный переход с прода.
+    await dragClockTo(page, 10);
+    await expect(timeline).toHaveAttribute("data-v2-timeline-value", "10:00");
+    await expect(app).toHaveAttribute("data-scene-tone", "light");
+    const look = await lookAtNow(page);
+    const ratio = contrast(parseRgb(look.color), parseRgb(look.background));
+    console.log(
+      `[now] обратно в день (10:00): ${look.color} на ${look.background} — ${ratio.toFixed(2)}:1`,
+    );
+    expect(look.text, "подпись не изменилась").toBe("Сейчас");
+    expect(look.pressed, "фиксированное время — кнопка не нажата").toBe("false");
+    expect(look.color, "цвет текста не равен фону (не 1:1)").not.toBe(look.background);
+    expect(ratio, "контраст после возврата в день").toBeGreaterThanOrEqual(MIN_CONTRAST);
+    // Возврат — это ровно исходное состояние, а не «похожий» день.
+    expect(look.color, "цвет текста как до ухода в ночь").toBe(start.color);
+    expect(look.background, "заливка как до ухода в ночь").toBe(start.background);
+
+    mkdirSync(SHOTS_DIR, { recursive: true });
+    await page.screenshot({ path: join(SHOTS_DIR, "now-back-to-day.png") });
+    expect(
+      statSync(join(SHOTS_DIR, "now-back-to-day.png")).size,
+      "кадр после возврата в день",
+    ).toBeGreaterThan(10_000);
   });
 });
