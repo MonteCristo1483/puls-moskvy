@@ -58,12 +58,32 @@ jobs:
       - name: Download city data
         if: steps.city-data.outputs.cache-hit != 'true'
         env:
+          DATA_TAG: data
+          BOOTSTRAP_REPO: MonteCristo1483/karta-okruzheniya
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/data web/public/data
-          gh release download data --pattern data.zip --dir /tmp/data --clobber || {
-            echo "::error::нет Release 'data' с data.zip — смоук-гейту нужны данные города"; exit 1; }
+          # Порядок источников как в Deploy: (1) свой Release — штатный путь;
+          # (2) снапшот замороженного проекта, пока свой пайплайн не публикует
+          # данные (ветка data как третий путь остаётся только в Deploy).
+          SOURCE=release
+          if gh release view "$DATA_TAG" >/dev/null 2>&1; then
+            echo "Источник данных: Release '$DATA_TAG' этого репозитория"
+            gh release download "$DATA_TAG" --pattern data.zip \
+              --dir /tmp/data --clobber || {
+              echo "::error::не удалось скачать data.zip из Release '$DATA_TAG'"; exit 1; }
+          elif gh release download "$DATA_TAG" -R "$BOOTSTRAP_REPO" \
+                 --pattern data.zip --dir /tmp/data --clobber 2>/dev/null; then
+            SOURCE=bootstrap
+            echo "::warning::Своего Release '$DATA_TAG' нет — взят снапшот из $BOOTSTRAP_REPO. Временно, до S6: дата данных старая."
+          else
+            echo "::error::data.zip нет ни в Release '$DATA_TAG', ни в $BOOTSTRAP_REPO — смоук-гейту нужны данные города"; exit 1
+          fi
+          echo "source=$SOURCE"
+          test -s /tmp/data/data.zip || {
+            echo "::error::data.zip пустой — проверьте Release '$DATA_TAG' в $BOOTSTRAP_REPO"; exit 1; }
+          ls -l /tmp/data/data.zip
           if unzip -Z1 /tmp/data/data.zip | grep -q '^data/'; then
             unzip -q /tmp/data/data.zip -d web/public
           else
