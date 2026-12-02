@@ -1,32 +1,42 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// Приёмка переключателя 2D / 3D (`/v2/app/`, остров 2, вариант C).
+// Приёмка переключателя 2D / 3D (`/v2/app/`): после схемы владельца
+// (кадры shots/brand-row2) тумблер переехал из верхней строки в панель
+// телеметрии, поэтому сначала открываем панель тапом по плашке бренда.
 //
-// Проверяется числом, а не на глаз:
-//   · трек 96×44, правый край 390 − 24, зазор до поиска ≥ 4, ячейка 45×44,
-//     кегль 13, острова не перекрываются и влезают в 390;
-//   · контраст подписи: активная на пилюле и неактивная на треке ≥ 4.5:1 —
-//     по фактическим computed-цветам страницы, не по константам брифа;
+// Проверяется числом, а не на глаз — смысл прежних проверок сохранён:
+//   · геометрия: контейнер 72×44, трек 72×34, ячейка 33×28, кнопка ≥44 по
+//     высоте (тач-цель), подпись 12 px, панель внутри 390 и не перекрывает
+//     поиск, острова не перекрываются;
+//   · контраст подписи: активная на ink-заливке и неактивная на бумаге
+//     ≥ 4.5:1 — по фактическим computed-цветам страницы, не по константам;
 //   · поведение: 2D по умолчанию, клик 3D → `?scene=3d` (перезагрузка),
 //     клик 2D → `?scene=2d`;
 //   · горизонтальной прокрутки нет.
 //
-// CSS: web/app/v2/app/app.css, секция «4a. Переключатель 2D / 3D — вариант C».
+// CSS: web/app/v2/app/app.css, секция «4a. Переключатель 2D / 3D — компактный».
 
 const VIEW = { width: 390, height: 844 } as const;
 const INSET = 24;
 
+/** Открыть приложение и панель телеметрии: тумблер живёт только в ней. */
+async function openPanel(page: Page): Promise<void> {
+  await page.locator("[data-v2-brand-plate]").click();
+  await expect(page.locator("[data-v2-scene-toggle]")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+}
+
 async function openApp(page: Page): Promise<void> {
   await page.goto("v2/app/?t=19:00");
-  await expect(page.locator("[data-v2-scene-toggle]")).toBeVisible();
-  // Шрифт нужен для кегля/метрик: ждём его, а не фиксированный таймаут.
+  await expect(page.locator("[data-v2-brand-plate]")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  await openPanel(page);
 }
 
 test.describe("v2 · переключатель 2D/3D", () => {
   test.use({ viewport: VIEW, deviceScaleFactor: 2 });
 
-  test("1. геометрия: трек 96×44, правый край 366, зазор 8, ячейка 45×44, кегль 13", async ({
+  test("1. геометрия: контейнер 72×44, трек 72×34, кнопка ≥44, кегль 12", async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -54,7 +64,9 @@ test.describe("v2 · переключатель 2D/3D", () => {
         };
       });
       return {
+        wrap: box("[data-v2-scene-wrap]"),
         track: box("[data-v2-scene-toggle]"),
+        panel: box("[data-v2-telemetry-panel]"),
         search: box("[data-v2-search-toggle]"),
         cells: {
           two: box('[data-v2-scene="2d"]'),
@@ -74,36 +86,46 @@ test.describe("v2 · переключатель 2D/3D", () => {
       };
     });
 
+    console.log(`[toggle] контейнер: ${JSON.stringify(geo.wrap)}`);
     console.log(`[toggle] трек: ${JSON.stringify(geo.track)}`);
+    console.log(`[toggle] панель: ${JSON.stringify(geo.panel)}`);
     console.log(`[toggle] поиск: ${JSON.stringify(geo.search)}`);
     console.log(`[toggle] ячейки: ${JSON.stringify(geo.cells)}`);
     console.log(`[toggle] кегль: ${JSON.stringify(geo.fonts)}`);
     console.log(`[toggle] острова: ${JSON.stringify(geo.islands)}`);
 
+    const wrap = geo.wrap;
     const track = geo.track;
+    expect(wrap, "контейнер найден").not.toBeNull();
     expect(track, "трек найден").not.toBeNull();
-    if (!track) return;
+    if (!wrap || !track) return;
 
-    // a) геометрия.
-    expect(track.width, "ширина трека ≤ 96").toBeLessThanOrEqual(96);
-    expect(track.height, "высота трека 44").toBeCloseTo(44, 1);
-    // Правый край трека: рамка острова 1 px, поэтому допуск ±1 от 390 − 24.
-    expect(Math.abs(track.right - (VIEW.width - INSET)), "правый край 390 − 24").toBeLessThanOrEqual(1);
+    // a) геометрия: контейнер — тач-зона 72×44, трек — 72×34.
+    expect(wrap.width, "ширина контейнера 72").toBeCloseTo(72, 0);
+    expect(wrap.height, "высота контейнера 44").toBeCloseTo(44, 0);
+    expect(track.width, "ширина трека 72").toBeCloseTo(72, 0);
+    expect(track.height, "высота трека 34").toBeCloseTo(34, 0);
+
+    // Панель: 184 внутри 390, правый край левее поиска (x = 322).
+    const panel = geo.panel;
     const search = geo.search;
+    expect(panel, "панель найдена").not.toBeNull();
     expect(search, "кнопка поиска найдена").not.toBeNull();
-    if (search) {
-      const gap = track.x - (search.x + search.width);
-      console.log(`[toggle] зазор до поиска: ${gap.toFixed(1)} px`);
-      expect(gap, "зазор до поиска ≥ 4").toBeGreaterThanOrEqual(4);
+    if (panel && search) {
+      expect(panel.width, "ширина панели 184").toBeCloseTo(184, 0);
+      expect(panel.right, "панель не перекрывает поиск").toBeLessThanOrEqual(search.x);
+      expect(panel.right, "панель внутри 390").toBeLessThanOrEqual(VIEW.width);
     }
+
+    // Кнопки: видимая ячейка 33×28, тач-цель — 44 по высоте.
     for (const [name, cell] of Object.entries(geo.cells)) {
       expect(cell, `ячейка «${name}» найдена`).not.toBeNull();
       if (!cell) continue;
-      expect(cell.height, `ячейка «${name}» ≥ 44 по высоте`).toBeGreaterThanOrEqual(44);
-      expect(cell.width, `ячейка «${name}» ≥ 44 по ширине`).toBeGreaterThanOrEqual(44);
+      expect(cell.height, `ячейка «${name}» ≥ 44 по высоте (тач)`).toBeGreaterThanOrEqual(44);
+      expect(cell.width, `ячейка «${name}» ≥ 33 по ширине`).toBeGreaterThanOrEqual(33);
     }
     for (const [name, size] of Object.entries(geo.fonts)) {
-      expect(size, `кегль подписи «${name}» ≥ 12`).toBeGreaterThanOrEqual(12);
+      expect(size, `кегль подписи «${name}» 12`).toBeCloseTo(12, 1);
     }
 
     // Острова: не перекрываются и влезают в 390.
@@ -137,6 +159,17 @@ test.describe("v2 · переключатель 2D/3D", () => {
 
     const measured = await page.evaluate(() => {
       const rgb = (css: string): [number, number, number] => {
+        // Chrome отдаёт `color-mix()` как `color(srgb r g b)` с каналами 0–1 —
+        // без этой ветки 0,405 читался бы как 0,405 из 255 и «контраст»
+        // неактивной подписи выходил бы 18,5:1 вместо фактических 5,05:1.
+        const srgb = css.match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/);
+        if (srgb) {
+          return [
+            Number(srgb[1]) * 255,
+            Number(srgb[2]) * 255,
+            Number(srgb[3]) * 255,
+          ];
+        }
         const parts = css.match(/[\d.]+/g) ?? [];
         return [Number(parts[0]), Number(parts[1]), Number(parts[2])];
       };
@@ -157,13 +190,13 @@ test.describe("v2 · переключатель 2D/3D", () => {
       const idle = document.querySelector<HTMLElement>('[data-v2-scene="3d"]');
       if (!track || !active || !idle) return null;
 
-      const pill = getComputedStyle(active, "::before").backgroundColor;
+      const fill = getComputedStyle(active, "::before").backgroundColor;
       const trackBg = getComputedStyle(track).backgroundColor;
       return {
         active: {
           label: getComputedStyle(active).color,
-          background: pill,
-          ratio: ratio(rgb(getComputedStyle(active).color), rgb(pill)),
+          background: fill,
+          ratio: ratio(rgb(getComputedStyle(active).color), rgb(fill)),
         },
         idle: {
           label: getComputedStyle(idle).color,
@@ -177,8 +210,8 @@ test.describe("v2 · переключатель 2D/3D", () => {
     expect(measured, "цвета тумблера прочитаны").not.toBeNull();
     if (!measured) return;
 
-    expect(measured.active.ratio, "активная подпись на пилюле ≥ 4.5").toBeGreaterThanOrEqual(4.5);
-    expect(measured.idle.ratio, "неактивная подпись на треке ≥ 4.5").toBeGreaterThanOrEqual(4.5);
+    expect(measured.active.ratio, "активная подпись на ink-заливке ≥ 4.5").toBeGreaterThanOrEqual(4.5);
+    expect(measured.idle.ratio, "неактивная подпись на бумаге ≥ 4.5").toBeGreaterThanOrEqual(4.5);
   });
 
   test("3. поведение: 2D по умолчанию → клик 3D (?scene=3d) → клик 2D (?scene=2d)", async ({
@@ -187,25 +220,50 @@ test.describe("v2 · переключатель 2D/3D", () => {
     test.setTimeout(180_000);
     await openApp(page);
 
-    const two = page.locator('[data-v2-scene="2d"]');
-    const three = page.locator('[data-v2-scene="3d"]');
-
     // По умолчанию активна 2D.
-    await expect(two, "2D активна по умолчанию").toHaveAttribute("aria-pressed", "true");
-    await expect(three, "3D неактивна по умолчанию").toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator('[data-v2-scene="2d"]'), "2D активна по умолчанию").toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator('[data-v2-scene="3d"]'), "3D неактивна по умолчанию").toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     expect(new URL(page.url()).searchParams.get("scene"), "scene в адресе пуст").toBeNull();
 
     // 3D: переключение — перезагрузка страницы с новым параметром.
-    await Promise.all([page.waitForURL(/[?&]scene=3d\b/), three.click()]);
-    await expect(three, "после перезагрузки активна 3D").toHaveAttribute("aria-pressed", "true");
-    await expect(two, "после перезагрузки 2D неактивна").toHaveAttribute("aria-pressed", "false");
+    await Promise.all([
+      page.waitForURL(/[?&]scene=3d\b/),
+      page.locator('[data-v2-scene="3d"]').click(),
+    ]);
+    await expect(page.locator("[data-v2-brand-plate]")).toBeVisible();
+    await openPanel(page);
+    await expect(page.locator('[data-v2-scene="3d"]'), "после перезагрузки активна 3D").toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator('[data-v2-scene="2d"]'), "после перезагрузки 2D неактивна").toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     expect(new URL(page.url()).searchParams.get("scene"), "scene = 3d").toBe("3d");
     expect(new URL(page.url()).searchParams.get("t"), "t сохранился").toBe("19:00");
 
     // 2D: обратно.
-    await Promise.all([page.waitForURL(/[?&]scene=2d\b/), two.click()]);
-    await expect(two, "после перезагрузки активна 2D").toHaveAttribute("aria-pressed", "true");
-    await expect(three, "после перезагрузки 3D неактивна").toHaveAttribute("aria-pressed", "false");
+    await Promise.all([
+      page.waitForURL(/[?&]scene=2d\b/),
+      page.locator('[data-v2-scene="2d"]').click(),
+    ]);
+    await expect(page.locator("[data-v2-brand-plate]")).toBeVisible();
+    await openPanel(page);
+    await expect(page.locator('[data-v2-scene="2d"]'), "после перезагрузки активна 2D").toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator('[data-v2-scene="3d"]'), "после перезагрузки 3D неактивна").toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     expect(new URL(page.url()).searchParams.get("scene"), "scene = 2d").toBe("2d");
   });
 

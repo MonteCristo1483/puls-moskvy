@@ -55,8 +55,20 @@ export const SERVICE_PATHS = {
   warn: "M12 2.6 22.4 21.4H1.6L12 2.6zM12 9.4v4.8M12 17.2v.2",
 } as const;
 
+/**
+ * Осадки в панели телеметрии v2: капля (силуэт), снежинка и пар/туман
+ * (линии). Тот же viewBox 24×24, что у остальных наборов; при выводе 18 px
+ * штрих 2 unit = 1,5 px на экране — как у лупы в поиске.
+ */
+export const PRECIP_PATHS = {
+  drop: "M12 3.2c-4.6 5.3-6.9 8.5-6.9 11.1a6.9 6.9 0 1 0 13.8 0c0-2.6-2.3-5.8-6.9-11.1Z",
+  snow: "M12 3.2v17.6M4.4 7.6l15.2 8.8M19.6 7.6 4.4 16.4",
+  fog: "M3.8 7.6q2.6-2.4 5.2 0t5.2 0 5.2 0M3.8 12q2.6-2.4 5.2 0t5.2 0 5.2 0M3.8 16.4q2.6-2.4 5.2 0t5.2 0 5.2 0",
+} as const;
+
 export type IconKey = keyof typeof ICON_PATHS;
 export type ServiceIconKey = keyof typeof SERVICE_PATHS;
+export type PrecipIconKey = keyof typeof PRECIP_PATHS;
 
 /**
  * D5: знак «Пульс Москвы» (вариант A) — линия ЭКГ в скруглённом квадрате.
