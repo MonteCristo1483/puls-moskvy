@@ -640,23 +640,31 @@ body:has(.v2app) {
   overflow-wrap: anywhere;
 }
 
+/* Кнопка «Сейчас» живёт в футере, а футер — хром: день чёрный (вариант C),
+   ночь бумажный. Поэтому заливка берётся из пары хрома (--v2-chrome-fg на
+   --v2-chrome-bg), а не из бумаги острова: иначе в дневном хроме получалось
+   #F2F1EC на #F0F0EE ≈ 1:1 — белый прямоугольник без текста. Сейчас день
+   #F0F0EE/#0B0B0C ≈ 17,2:1, ночь #0B0B0C/#F2F1EC ≈ 17,4:1. */
 .v2app-now {
   flex: none;
   height: 44px;
   min-width: 44px;
   padding: 0 12px;
-  border: 1px solid var(--v2-line);
-  background: var(--v2-bg);
-  color: var(--v2-paper);
+  border: 1px solid var(--v2-chrome-fg);
+  background: var(--v2-chrome-fg);
+  color: var(--v2-chrome-bg);
   font: 400 12px/1 var(--v2-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
+/* Живой режим: та же пара, но инверсией — заливка становится фоном футера,
+   текст и рамка — цветом хрома. Состояние отличается не только цветом
+   текста, а переворотом заливки. */
 .v2app-now[aria-pressed="true"] {
-  background: var(--v2-paper);
-  color: var(--v2-panel);
-  border-color: var(--v2-paper);
+  background: var(--v2-chrome-bg);
+  color: var(--v2-chrome-fg);
+  border-color: var(--v2-chrome-fg);
 }
 
 /* --- 7. Панель слоёв: 300×300, аккордеоны, строки 44 ---------------------- */
