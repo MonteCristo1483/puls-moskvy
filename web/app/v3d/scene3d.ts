@@ -22,6 +22,7 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { PMTiles } from "pmtiles";
+import type { Visibility } from "../layers-panel";
 import {
   MIN_TILE_ZOOM,
   ORIGIN,
@@ -500,6 +501,13 @@ export type Scene3dHandle = {
   focusBuilding: (id: number, coords: [number, number]) => Promise<Scene3dPick | null>;
   /** Подсветка выбранного дома; null — погасить (карточка закрыта). */
   selectBuilding: (id: number | null) => void;
+  /**
+   * Видимость слоёв v2 (чипы панели). Сцена хранит состояние сама: рендер
+   * работ и красных зон добавляют пакеты 2–3, им нужен тот же вход.
+   */
+  setLayers: (next: Visibility) => void;
+  /** Текущая видимость слоёв — для e2e и повторного применения. */
+  layers: () => Visibility;
   selection: () => Scene3dSelection;
   tileTimings: () => TileTimings;
   destroy: () => void;
@@ -2600,6 +2608,29 @@ export async function mountScene3d(
 
   const stats = snapshot();
 
+  /**
+   * Видимость слоёв v2 в сцене. Дефолт — зеркало `V2_DEFAULT_VISIBILITY`
+   * (session.ts): до первого `setLayers` ручка не врёт про выключенные слои.
+   * Сами слои работ/зон ещё не нарисованы — это пакеты 2–3.
+   */
+  let layerVisibility: Visibility = {
+    weather: true,
+    shadows: false,
+    works: false,
+    routes: false,
+    schools: true,
+    kindergartens: true,
+    parks: true,
+    metro: true,
+    shops: false,
+    redzones: true,
+  };
+  /**
+   * Хук применения видимости к сцене. Пустой нарочно: рисовать пока нечего,
+   * его наполняют пакеты 2–3. Не логирует и не бросает.
+   */
+  const applyLayerVisibility = (_next: Visibility): void => {};
+
   const handle: Scene3dHandle = {
     stats,
     snapshot: () => {
@@ -2658,6 +2689,11 @@ export async function mountScene3d(
     building: buildingById,
     focusBuilding,
     selectBuilding: setSelection,
+    setLayers: (next) => {
+      layerVisibility = { ...next };
+      applyLayerVisibility(layerVisibility);
+    },
+    layers: () => ({ ...layerVisibility }),
     selection: () => ({ id: selectedId, mode: selectionMode }),
     tileTimings: () => ({
       built,

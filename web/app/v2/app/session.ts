@@ -554,10 +554,31 @@ export function useV2Session(): V2Session {
           }
           destroy = handle.destroy;
           selectSceneBuilding = handle.selectBuilding;
+          // Пакет 1: чипы слоёв в 3D больше не no-op — состояние уходит в сцену,
+          // а первичное значение ставим сразу, не дожидаясь первого клика.
+          applyVisibilityRef.current = (v) => handle.setLayers(v);
+          handle.setLayers(visibleRef.current);
           // Свет выбранного часа: `?t=` мог быть в ссылке ещё до монтирования
           // сцены — забираем последние минуты из ref, дальше их двигает эффект.
           sceneTimeOfDayRef.current = handle.setTimeOfDay;
           handle.setTimeOfDay(sceneMinutesRef.current);
+
+          // Пакет 1: `?work=` в 3D. Карточку монтирует экран снаружи, здесь —
+          // только камера: ждём штатный поток тайлов и фокусируем один раз.
+          // Ошибки фокуса тихие (модуль ловит их сам): карточка не падает.
+          const workParam = readWorkParam(search);
+          if (workParam !== null) {
+            void (async () => {
+              try {
+                await handle.waitForStream();
+              } catch {
+                // Тайлы не догрузились за таймаут — камеру всё равно ведём.
+              }
+              if (cancelled) return;
+              const { focusWorkInScene3d } = await import("../../v3d/work-focus");
+              await focusWorkInScene3d(handle, workParam);
+            })();
+          }
 
           /**
            * Выбор по id из индекса (поиск и deep link): переезд к дому
@@ -630,6 +651,8 @@ export function useV2Session(): V2Session {
         cancelled = true;
         scenePickRef.current = null;
         sceneTimeOfDayRef.current = null;
+        // Сцена умирает — снимаем провод видимости, как в 2D-ветке при unmount.
+        applyVisibilityRef.current = null;
         selectSceneBuilding = null;
         selectRef.current = null;
         deselectRef.current = null;
