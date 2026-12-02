@@ -140,7 +140,11 @@ test.describe("v2 · первый экран (app)", () => {
 
     // Жёлто-чёрная hazard-лента — 8 px по верхней кромке, под островами.
     await expect(page.locator("[data-v2-hazard]")).toHaveCSS("height", "8px");
-    await expect(page.locator("[data-v2-bar]")).toHaveCSS("height", "40px");
+    // Верхняя строка по схеме владельца: ink-плашка бренда 290×44 вместо
+    // прежней полосы 40 px (схема — shots/brand-row2, тест 1 v2-telemetry-panel).
+    const plate = await page.locator("[data-v2-brand-plate]").boundingBox();
+    expect(plate?.width, "плашка бренда, ширина").toBe(290);
+    expect(plate?.height, "плашка бренда, высота").toBe(44);
     // Блок 3: футер — остров 4 (тики 8 + таймлайн 64 + строка 44 + рамки).
     await expect(page.locator("[data-v2-dock]")).toHaveCSS("height", "118px");
     await expect(page.locator("[data-v2-timeline]")).toHaveCSS("height", "64px");
@@ -155,9 +159,8 @@ test.describe("v2 · первый экран (app)", () => {
     const pill = await page.locator("[data-v2-layers-pill]").boundingBox();
     expect(pill?.height, "пилюля, высота").toBe(44);
 
-    // Бренд 13 px, служебная мета и лицензия — 12 px.
+    // Бренд 13 px, лицензия — 12 px.
     await expect(page.locator(".v2app-brand")).toHaveCSS("font-size", "13px");
-    await expect(page.locator(".v2app-meta")).toHaveCSS("font-size", "12px");
     await expect(page.locator(".v2app-license")).toHaveCSS("font-size", "12px");
 
     // Карточка-лист существует сразу (движок считает по ней padding flyTo).

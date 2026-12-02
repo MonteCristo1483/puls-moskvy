@@ -4,8 +4,8 @@
 //
 // Блок 3: карта — весь экран, центр свободен. По углам и краям — четыре
 // острова с рамкой 1 px ink, без скруглений и теней:
-//   1. верх-лево   — телеметрия: бренд, темп., работы, ветер, осадки, срез;
-//   2. верх-право  — поиск 44×44 и переключатель 2D/3D;
+//   1. верх-лево   — ink-плашка бренда 290×44, по тапу — панель погоды;
+//   2. верх-право  — поиск 44×44 (2D/3D живёт в панели телеметрии);
 //   3. низ-лево    — плоская панель слоёв с бейджами-числами;
 //   4. низ         — служебный футер: таймлайн с тиками, код, «Сейчас».
 // Блок 4: карточка дома — нижний лист 55 % с id="building-sheet" (модуль
@@ -15,8 +15,7 @@ import BuildingCardV2 from "./building-card-v2";
 import LayerHostV2 from "./LayerHostV2";
 import LayersV2 from "./layers-v2";
 import { V2_PALETTE, V2_TONES } from "./palette-v2";
-import PerfHudV2, { usePerfFlag } from "./perf-hud-v2";
-import SceneToggleV2 from "./scene-toggle-v2";
+import { usePerfFlag } from "./perf-hud-v2";
 import SearchV2 from "./search-v2";
 import { useFacadeTone, useV2Session } from "./session";
 import { useSkyMode } from "./sky-v2";
@@ -67,26 +66,10 @@ export default function AppScreen() {
 
         <div className="v2app-hazard" data-v2-hazard="1" aria-hidden="true" />
 
-        {/* Остров 1 — телеметрия. Легенда (только десктоп) — внутри того же
-            острова, отдельной рамкой не выносится. */}
-        <section
-          className="v2app-island v2app-island--tl"
-          data-v2-telemetry="1"
-          data-v2-perf={perf ? "1" : undefined}
-          aria-label="Телеметрия города"
-        >
-          {/* P3.6d: под ?perf=1 место в шапке важнее бренда — HUD с числами. */}
-          <header className="v2app-bar" data-v2-bar="1">
-            <span className="v2app-brand">{perf ? "ПУЛЬС" : "ПУЛЬС МОСКВЫ"}</span>
-            {perf ? (
-              <PerfHudV2 />
-            ) : (
-              <span className="v2app-meta">MODEL-02 · 28.11.2026</span>
-            )}
-          </header>
-
-          <TelemetryV2 minutes={session.clockMinutes} />
-
+        {/* Остров 1 — телеметрия: ink-плашка бренда 290×44, по тапу — панель
+            погоды 184 px поверх карты. Легенда (только десктоп) — внутри
+            того же острова, отдельной рамкой не выносится. */}
+        <TelemetryV2 minutes={session.clockMinutes} sky={sky} perf={perf}>
           <aside className="v2app-legend" data-v2-legend="1" aria-label="Легенда карты">
             <h2 className="v2app-legend__title">ГДЕ ЧТО</h2>
             <ul className="v2app-legend__list">
@@ -106,16 +89,15 @@ export default function AppScreen() {
               ЛОКАЛЬНЫЕ ТАЙЛЫ OSM · ДОМА И РАБОТЫ data.mos.ru
             </p>
           </aside>
-        </section>
+        </TelemetryV2>
 
-        {/* Остров 2 — навигация: поиск 44×44 и переключатель 2D/3D. */}
-        <nav className="v2app-island v2app-island--tr" data-v2-nav="1" aria-label="Поиск и режим сцены">
+        {/* Остров 2 — навигация: только поиск 44×44 (2D/3D переехал в панель). */}
+        <nav className="v2app-island v2app-island--tr" data-v2-nav="1" aria-label="Поиск">
           <SearchV2
             items={session.searchItems}
             onSelect={(id) => session.selectRef.current?.(id)}
             onSearch={() => void session.loadSearchIndexRef.current?.()}
           />
-          <SceneToggleV2 />
         </nav>
 
         {/* Слои карты: реестр v1 сам знает, что подключать и что рисовать.

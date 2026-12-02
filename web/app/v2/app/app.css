@@ -130,15 +130,6 @@ body:has(.v2app) {
   white-space: nowrap;
 }
 
-.v2app-meta {
-  font: 400 12px/1 var(--v2-mono);
-  letter-spacing: 0.1em;
-  color: var(--v2-paper);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* P3.6b: замер fps на экране (`?perf=1`). Живёт в служебной полосе 40 px,
    поэтому не перекрывает карту и не мешает жестам. Кегль 13 px — выше минимума
    12,5; цвет — бумага на панели (≈17:1). P3.6d: две короткие строки и
@@ -213,49 +204,44 @@ body:has(.v2app) {
   backdrop-filter: none;
 }
 
-/* Остров 1 — телеметрия, верх-лево. На 390 px остров 2 забирает справа 150 px,
-   поэтому ширина острова 1 ужимается: 390 − 48 − 150 − 8 = 184 (было 216 при
-   отступе 16). На широком экране остаётся 216. */
+/* Остров 1 — бренд-плашка и панель телеметрии, верх-лево. Плашка рисует рамку
+   сама (тач-цель = внешний размер 290×44), поэтому остров-хост прозрачный и
+   без рамки. Ширина: 390 − 48 (отступы) − 44 (поиск) − 8 (зазор) = 290.
+   z-index выше остальных островов: открытая панель лежит поверх карты. */
 .v2app-island--tl {
   top: calc(8px + var(--island-inset));
   left: var(--island-inset);
-  width: min(216px, calc(100% - var(--island-inset) * 2 - var(--island-nav-w) - 8px));
+  width: min(290px, calc(100% - var(--island-inset) * 2 - 44px - 8px));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  z-index: 22;
 }
 
-/* P3.6e: под ?perf=1 HUD с числами шире острова (219 px против 122) — полоса
-   тянется до правого отступа, чтобы обе строки замера влезали на 390 px.
-   Обычный режим не затронут: правило включается только атрибутом с HUD. */
+/* P3.6e: под ?perf=1 HUD с числами шире плашки — полоса тянется до правого
+   отступа, чтобы обе строки замера влезали на 390 px. В этом режиме остров
+   остаётся прежним бумажным (схема плашки не показывается). */
 .v2app-island--tl[data-v2-perf="1"] {
   width: auto;
   right: var(--island-inset);
   max-width: 480px;
+  border: 1px solid var(--v2-island-line);
+  background: var(--v2-island-bg);
 }
 
-/* P3.6e: под ?perf=1 HUD с числами шире острова (219 px против 122) — полоса
-   тянется до правого отступа, чтобы обе строки замера влезали на 390 px.
-   Обычный режим не затронут: правило включается только атрибутом с HUD. */
-.v2app-island--tl[data-v2-perf="1"] {
-  width: auto;
-  right: var(--island-inset);
-  max-width: 480px;
-}
-
-/* Телефон: дата сборки в шапке не влезает рядом с брендом — прячем (десктоп ниже). */
-.v2app-island--tl .v2app-meta {
-  display: none;
-}
-
-/* Остров 2 — навигация, верх-право: поиск и 2D/3D в одну строку 44 px. */
+/* Остров 2 — навигация, верх-право: только поиск 44×44. Рамку рисует кнопка
+   (тач-цель 44 = внешний размер), поэтому контейнер прозрачный и без рамки. */
 .v2app-island--tr {
   top: calc(8px + var(--island-inset));
   right: var(--island-inset);
   display: flex;
   align-items: stretch;
-  /* Зазор 8 px между поиском и треком — как в макете варианта C. */
-  gap: 8px;
-  /* 44 px содержимого + рамка 1 px с каждой стороны: тач-цель остаётся 44. */
-  height: 46px;
+  gap: 0;
+  width: 44px;
+  height: 44px;
   padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 /* Низ: острова 3 и 4 стоят одной колонкой у нижнего края, их высота растёт
@@ -294,6 +280,11 @@ body:has(.v2app) {
   color: var(--v2-chrome-fg);
   --v2-paper: var(--v2-chrome-fg);
   --v2-panel: var(--v2-chrome-bg);
+  /* Muted футера — от хрома, а не от чернил: на дневном чёрном фоне
+     `--v2-muted` острова (#636361) давал 3,27:1 при 12 px. Микс хрома
+     (#F0F0EE 62% + #0B0B0C) = #999998 → 6,90:1. Ночью правило
+     `[data-scene-tone="dark"] .service-footer` перекрывает на #3F3F3D (9,33:1). */
+  --v2-muted: color-mix(in srgb, var(--v2-chrome-fg) 62%, var(--v2-chrome-bg));
 }
 
 .service-footer__ticks {
@@ -321,44 +312,117 @@ body:has(.v2app) {
   white-space: nowrap;
 }
 
-/* Телеметрия: крупный Stencil 36 px, под ним Martian Mono 12 px. */
-.v2app-telemetry {
+/* Телеметрия: ink-плашка бренда 290×44 и раскрытая панель 184 px.
+   Плашка — кнопка: рамку и тач-цель рисует сама, 44 = внешний размер. */
+.v2app-telemetry__plate {
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  text-align: left;
+}
+
+.v2app-telemetry__plate .v2app-brand {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.v2app-telemetry__marker {
+  flex: none;
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* Панель — под плашкой вплотную (y = 8 + 24 + 44 = 76), бумага --paper-sunk,
+   1 px ink. Ширина 184: 390 − 48 − 150 − 8 (запас до поиска 114 px). */
+.v2app-telemetry__panel {
+  position: absolute;
+  top: 44px;
+  left: 0;
+  width: 184px;
+  padding: 10px 10px 12px;
+  border: 1px solid var(--ink);
+  background: var(--paper-sunk);
+  color: var(--ink);
+}
+
+.v2app-telemetry__panel[hidden] {
+  display: none;
+}
+
+/* Строка 1: температура 36 px + компактный 2D/3D (контейнер 44 px по высоте). */
+.v2app-telemetry__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.v2app-telemetry__temp {
+  display: block;
+  font-size: 36px;
+  line-height: 0.9;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.v2app-telemetry__rows {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 12px 10px;
+  gap: 7px;
+  margin-top: 8px;
 }
 
 .v2app-telemetry__row {
   display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font: 400 12px/1.2 var(--v2-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.v2app-telemetry__row--precip {
+  align-items: center;
+  justify-content: flex-start;
   gap: 8px;
 }
 
-.v2app-telemetry__cell {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.v2app-telemetry__key {
+  color: color-mix(in srgb, var(--ink) 60%, var(--paper-sunk));
+  letter-spacing: 0.06em;
 }
 
-.v2app-telemetry__num {
-  display: block;
-  font-size: 36px;
-  line-height: 1;
+.v2app-telemetry__val {
+  color: var(--ink);
+  text-align: right;
   white-space: nowrap;
-}
-
-.v2app-telemetry__label,
-.v2app-telemetry__mono {
-  margin: 0;
-  font: 400 12px/1.25 var(--v2-mono);
-  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
-.v2app-telemetry__label {
-  color: var(--v2-muted);
+/* Осадки: бейдж 22×22 = иконка 18 + рамка 1 + поле 1. Активная — ink
+   (15,74:1 на --paper-sunk), неактивная — 60 % ink (4,82:1; 40 % даёт 2,62:1). */
+.v2app-telemetry__badge {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px;
+  border: 1px solid currentColor;
+  color: var(--ink);
+}
+
+.v2app-telemetry__badge[data-on="0"] {
+  color: color-mix(in srgb, var(--ink) 60%, var(--paper-sunk));
 }
 
 /* Бейдж-число слоя: прямоугольник 1 px, Martian Mono 12 px. */
@@ -382,11 +446,17 @@ body:has(.v2app) {
 
 /* --- 4. Поиск 44×44 → поле 44 + подсказки 44 ------------------------------ */
 
+/* Панель позиционируется от острова, а не от этого блока: иначе `right: 0`
+   отсчитывался от 44 px кнопки (при открытом поле `.v2app-search` вообще
+   сжимался до 0) и панель 320 уезжала в минус (x = −59). `min-width: 44px`
+   держит слот поиска — остров 2 не прыгает на 44 px при открытии. */
 .v2app-search {
-  position: relative;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
+  justify-content: center;
 }
 
 .v2app-search__toggle {
@@ -396,16 +466,19 @@ body:has(.v2app) {
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 0;
-  background: var(--v2-panel);
-  color: var(--v2-paper);
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
 }
 
 .v2app-search__toggle:hover {
   background: #e6e6e3;
 }
 
-/* Панель поиска выпадает под островом навигации, не раздвигая его. */
+/* Панель поиска выпадает под островом навигации, не раздвигая его.
+   `top`/`right` считаются от острова 2 (ближайший позиционированный
+   предок): остров без рамки (44×44), поэтому `right: 0` — правый край 366,
+   x = 390 − 24 − 320 = 46. */
 .v2app-search__panel {
   position: absolute;
   top: calc(100% + 8px);
@@ -508,27 +581,32 @@ body:has(.v2app) {
   color: var(--v2-muted);
 }
 
-/* --- 4a. Переключатель 2D / 3D — вариант C (shots/toggle-candidates) -------
-   Трек 96×44: утопленное поле (--v2-chrome-line), рамка 1 px ink, радиус 2;
-   внутрь 3 px = рамка 1 + поле 2. Активная ячейка — светлая пилюля 45×38
-   (--v2-chrome-paper, рамка 1 px, радиус 2), подпись 13 px Martian Mono:
-   активная — ink (≈17:1 на бумаге), неактивная — muted (≈8:1 на поле).
-   Кнопка выше пилюли на всю высоту трека (44 px) — тач-цель, поэтому пилюля
-   рисуется подложкой ::before, а не фоном кнопки. Теней, блюра и blend нет. */
+/* --- 4a. Переключатель 2D / 3D — компактный, в панели телеметрии ----------
+   Контейнер 72×44 — тач-зона по высоте; сам трек 72×34 (рамка 1 px ink,
+   поле 2, бумага --paper); ячейка 33×28 с подписью 12 px Martian Mono.
+   Активная ячейка — ink-заливка (бумага на чернилах ≈17,4:1), неактивная —
+   60 % ink (≈5,05:1 на бумаге). Кнопка выше ячейки на всю высоту 44, поэтому
+   заливка рисуется подложкой ::before, а не фоном кнопки. Теней и блюра нет. */
 
 .v2app-scene {
-  position: relative;
   flex: none;
-  width: 96px;
+  width: 72px;
   height: 44px;
   display: flex;
-  align-items: stretch;
+  align-items: center;
   margin: 0;
-  /* Рамка 1 + поле 2: ячейка 45×38, трек 96×44. */
+}
+
+.v2app-scene__track {
+  display: flex;
+  align-items: center;
+  width: 72px;
+  height: 34px;
+  /* Рамка 1 + поле 2: ячейка 33×28. */
   padding: 2px;
-  border: 1px solid var(--v2-chrome-ink);
-  border-radius: 2px;
-  background: var(--v2-chrome-line);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
 }
 
 .v2app-scene__btn {
@@ -536,10 +614,10 @@ body:has(.v2app) {
   z-index: 1;
   flex: 1 1 0;
   min-width: 0;
-  /* Тач-цель — вся высота трека: поле и рамку выводим отрицательным отступом,
-     поэтому кнопка 45×44, а пилюля внутри остаётся 45×38. */
+  /* Тач-цель — вся высота контейнера: 44 px, поле трека выводим отрицательным
+     отступом, поэтому видимая ячейка остаётся 33×28. */
   height: 44px;
-  margin: -3px 0;
+  margin: -8px 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -547,26 +625,24 @@ body:has(.v2app) {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--v2-chrome-muted);
-  font: 400 13px/1 var(--v2-mono);
+  color: color-mix(in srgb, var(--ink) 60%, var(--paper));
+  font: 400 12px/1 var(--v2-mono);
   letter-spacing: 0.04em;
 }
 
 .v2app-scene__btn[aria-pressed="true"] {
-  color: var(--v2-chrome-ink);
+  color: var(--paper);
 }
 
 .v2app-scene__btn[aria-pressed="true"]::before {
   content: "";
   position: absolute;
   z-index: -1;
-  top: 3px;
-  bottom: 3px;
+  top: 8px;
+  bottom: 8px;
   left: 0;
   right: 0;
-  border: 1px solid var(--v2-chrome-ink);
-  border-radius: 2px;
-  background: var(--v2-chrome-paper);
+  background: var(--ink);
 }
 
 /* Чром v2 не показывает плашки и контролы v1 из LayerHost/движка:

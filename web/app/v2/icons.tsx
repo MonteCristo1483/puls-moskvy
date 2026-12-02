@@ -1,7 +1,10 @@
 // Иконки языка v2 — те же пути, что у v1: берём из app/icons.ts и не копируем.
 // Отличие только в подаче: v1 рисует тонкий штрих, v2 — плоский силуэт
 // (fill + толстый штрих с квадратными стыками) в квадратной плашке 44×44.
-import { ICON_PATHS } from "../icons";
+import { ICON_PATHS, PRECIP_PATHS, type PrecipIconKey } from "../icons";
+
+/** Ключи осадков реэкспортируем: потребители языка берут тип отсюда, не из v1. */
+export type { PrecipIconKey };
 
 /** Восемь категорий плиты: школа, сад, парк, магазин, метро, стройки, красные зоны, маршруты. */
 export type V2IconKey =
@@ -70,5 +73,38 @@ export function V2IconPlate({
       </span>
       <figcaption className="v2-ico__cap">{label}</figcaption>
     </figure>
+  );
+}
+
+/**
+ * Осадки — служебный глиф, а не категория плиты: геометрия в `app/icons.ts`
+ * (`PRECIP_PATHS`), второго набора в языке нет. Язык штриха — как у `SearchIcon`
+ * в search-v2.tsx (fill none, stroke 2, квадратные стыки); капля — силуэт,
+ * поэтому у неё заливка тоже `currentColor`.
+ */
+export function V2PrecipGlyph({
+  name,
+  size = 18,
+}: {
+  name: PrecipIconKey;
+  size?: number;
+}) {
+  const filled = name === "drop";
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+      aria-hidden="true"
+      focusable="false"
+      style={{ display: "block" }}
+    >
+      <path d={PRECIP_PATHS[name]} fill={filled ? "currentColor" : "none"} />
+    </svg>
   );
 }
