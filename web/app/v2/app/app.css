@@ -23,8 +23,12 @@ body:has(.v2app) {
 .v2app {
   position: fixed;
   inset: 0;
-  /* Блок 3: отступ островов от краёв экрана — 16 px (CANON §IV). */
-  --island-inset: 16px;
+  /* Блок 3: отступ островов от краёв экрана — 24 px. Источник —
+     web/app/design/skin-v2.css:182 (--island-inset), не CANON §IV. */
+  --island-inset: 24px;
+  /* Остров 2 (навигация): поиск 44 + зазор 8 + трек 2D/3D 96 + рамки 2.
+     По этой ширине остров 1 считает, сколько ему остаётся на 390 px. */
+  --island-nav-w: 150px;
   /* Цвета хрома: единые точки для островов и служебных полос.
      Вариант выбирается атрибутом `data-variant` на этом же узле:
        a (по умолчанию) — острова бумажные, хром как есть;
@@ -209,11 +213,22 @@ body:has(.v2app) {
   backdrop-filter: none;
 }
 
-/* Остров 1 — телеметрия, верх-лево. */
+/* Остров 1 — телеметрия, верх-лево. На 390 px остров 2 забирает справа 150 px,
+   поэтому ширина острова 1 ужимается: 390 − 48 − 150 − 8 = 184 (было 216 при
+   отступе 16). На широком экране остаётся 216. */
 .v2app-island--tl {
   top: calc(8px + var(--island-inset));
   left: var(--island-inset);
-  width: 216px;
+  width: min(216px, calc(100% - var(--island-inset) * 2 - var(--island-nav-w) - 8px));
+}
+
+/* P3.6e: под ?perf=1 HUD с числами шире острова (219 px против 122) — полоса
+   тянется до правого отступа, чтобы обе строки замера влезали на 390 px.
+   Обычный режим не затронут: правило включается только атрибутом с HUD. */
+.v2app-island--tl[data-v2-perf="1"] {
+  width: auto;
+  right: var(--island-inset);
+  max-width: 480px;
 }
 
 /* P3.6e: под ?perf=1 HUD с числами шире острова (219 px против 122) — полоса
@@ -236,6 +251,8 @@ body:has(.v2app) {
   right: var(--island-inset);
   display: flex;
   align-items: stretch;
+  /* Зазор 8 px между поиском и треком — как в макете варианта C. */
+  gap: 8px;
   /* 44 px содержимого + рамка 1 px с каждой стороны: тач-цель остаётся 44. */
   height: 46px;
   padding: 0;
@@ -489,6 +506,67 @@ body:has(.v2app) {
   border-top: 1px solid var(--v2-line);
   font: 400 12px/1.3 var(--v2-mono);
   color: var(--v2-muted);
+}
+
+/* --- 4a. Переключатель 2D / 3D — вариант C (shots/toggle-candidates) -------
+   Трек 96×44: утопленное поле (--v2-chrome-line), рамка 1 px ink, радиус 2;
+   внутрь 3 px = рамка 1 + поле 2. Активная ячейка — светлая пилюля 45×38
+   (--v2-chrome-paper, рамка 1 px, радиус 2), подпись 13 px Martian Mono:
+   активная — ink (≈17:1 на бумаге), неактивная — muted (≈8:1 на поле).
+   Кнопка выше пилюли на всю высоту трека (44 px) — тач-цель, поэтому пилюля
+   рисуется подложкой ::before, а не фоном кнопки. Теней, блюра и blend нет. */
+
+.v2app-scene {
+  position: relative;
+  flex: none;
+  width: 96px;
+  height: 44px;
+  display: flex;
+  align-items: stretch;
+  margin: 0;
+  /* Рамка 1 + поле 2: ячейка 45×38, трек 96×44. */
+  padding: 2px;
+  border: 1px solid var(--v2-chrome-ink);
+  border-radius: 2px;
+  background: var(--v2-chrome-line);
+}
+
+.v2app-scene__btn {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  /* Тач-цель — вся высота трека: поле и рамку выводим отрицательным отступом,
+     поэтому кнопка 45×44, а пилюля внутри остаётся 45×38. */
+  height: 44px;
+  margin: -3px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--v2-chrome-muted);
+  font: 400 13px/1 var(--v2-mono);
+  letter-spacing: 0.04em;
+}
+
+.v2app-scene__btn[aria-pressed="true"] {
+  color: var(--v2-chrome-ink);
+}
+
+.v2app-scene__btn[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  right: 0;
+  border: 1px solid var(--v2-chrome-ink);
+  border-radius: 2px;
+  background: var(--v2-chrome-paper);
 }
 
 /* Чром v2 не показывает плашки и контролы v1 из LayerHost/движка:
