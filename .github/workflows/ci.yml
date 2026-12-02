@@ -33,6 +33,9 @@ jobs:
   web-build:
     name: TypeScript + Next build
     runs-on: ubuntu-latest
+    # Страховка от зависания: без данных e2e-тесты ждут таймаутами по 90–300 с
+    # каждый, и прогон уходил за 79 минут. С данными smoke — ~9–12 минут.
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: web
@@ -45,6 +48,62 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install
         run: npm ci
+      # Смоук-гейт гоняет 8 спек v2, а без города они висят на таймаутах:
+      # проверено локально — без `web/public/data` прогон уходит за 40 минут
+      # и красный. Поэтому данные те же, что в Deploy, но с кэшем: первый
+      # прогон качает data.zip, дальше — распаковка из кэша.
+      - name: Restore city data
+        id: city-data
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: web/public/data
+          key: city-data-${{ runner.os }}-v1
+      - name: Download city data
+        if: steps.city-data.outputs.cache-hit != 'true'
+        # ВАЖНО: у джоба defaults.run.working-directory = web, а пути ниже и в
+        # Deploy — от корня репозитория. Без явного «. » данные распаковывались
+        # в web/web/public/data, dist собирался без города, и e2e висел на
+        # таймаутах (~79 минут вместо ~10). Deploy этим не страдает: у него
+        # working-directory задан только у отдельных шагов.
+        working-directory: .
+        env:
+          DATA_TAG: data
+          BOOTSTRAP_REPO: MonteCristo1483/karta-okruzheniya
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/data web/public/data
+          # Порядок источников как в Deploy: (1) свой Release — штатный путь;
+          # (2) снапшот замороженного проекта, пока свой пайплайн не публикует
+          # данные (ветка data как третий путь остаётся только в Deploy).
+          SOURCE=release
+          if gh release view "$DATA_TAG" >/dev/null 2>&1; then
+            echo "Источник данных: Release '$DATA_TAG' этого репозитория"
+            gh release download "$DATA_TAG" --pattern data.zip \
+              --dir /tmp/data --clobber || {
+              echo "::error::не удалось скачать data.zip из Release '$DATA_TAG'"; exit 1; }
+          elif gh release download "$DATA_TAG" -R "$BOOTSTRAP_REPO" \
+                 --pattern data.zip --dir /tmp/data --clobber 2>/dev/null; then
+            SOURCE=bootstrap
+            echo "::warning::Своего Release '$DATA_TAG' нет — взят снапшот из $BOOTSTRAP_REPO. Временно, до S6: дата данных старая."
+          else
+            echo "::error::data.zip нет ни в Release '$DATA_TAG', ни в $BOOTSTRAP_REPO — смоук-гейту нужны данные города"; exit 1
+          fi
+          echo "source=$SOURCE"
+          test -s /tmp/data/data.zip || {
+            echo "::error::data.zip пустой — проверьте Release '$DATA_TAG' в $BOOTSTRAP_REPO"; exit 1; }
+          ls -l /tmp/data/data.zip
+          if unzip -Z1 /tmp/data/data.zip | grep -q '^data/'; then
+            unzip -q /tmp/data/data.zip -d web/public
+          else
+            unzip -q /tmp/data/data.zip -d web/public/data
+          fi
+          # Путь проверяем сразу: пустой web/public/data означает 79 минут
+          # таймаутов в e2e вместо понятной ошибки на этом шаге.
+          entries=$(find web/public/data -mindepth 1 -maxdepth 1 | wc -l)
+          test "$entries" -ge 3 || {
+            echo "::error::web/public/data почти пуст ($entries записей) — данные распакованы не туда"; exit 1; }
+          ls -1 web/public/data
       - name: Typecheck
         run: npx tsc --noEmit
       - name: Build static export
@@ -54,4 +113,28 @@ jobs:
           test -f dist/index.html
           test -f dist/manifest.json
           test -f dist/maplibre-gl-worker.mjs
+          # Данные города обязаны попасть в dist: иначе e2e висит на таймаутах.
+          test -f dist/data/basemap.pmtiles
+      # Быстрый гейт: PR падает за минуты на хроме v2 и каркасе, а не
+      # через ~25 минут полного прогона в Deploy. Полный `npm run e2e`
+      # остаётся только в Deploy. Браузер кэшируется по lock-файлу.
+      - name: Cache Playwright browsers
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      - name: Install Playwright chromium
+        run: npx playwright install --with-deps chromium
+      - name: E2E smoke
+        run: npm run e2e:smoke
+      # Диагностика зависаний/падений: скриншоты и error-context упавших
+      # тестов иначе остаются только на раннере.
+      - name: Upload Playwright artifacts
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
 
