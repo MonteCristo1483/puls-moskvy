@@ -45,6 +45,30 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install
         run: npm ci
+      # Смоук-гейт гоняет 8 спек v2, а без города они висят на таймаутах:
+      # проверено локально — без `web/public/data` прогон уходит за 40 минут
+      # и красный. Поэтому данные те же, что в Deploy, но с кэшем: первый
+      # прогон качает data.zip, дальше — распаковка из кэша.
+      - name: Restore city data
+        id: city-data
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: web/public/data
+          key: city-data-${{ runner.os }}-v1
+      - name: Download city data
+        if: steps.city-data.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/data web/public/data
+          gh release download data --pattern data.zip --dir /tmp/data --clobber || {
+            echo "::error::нет Release 'data' с data.zip — смоук-гейту нужны данные города"; exit 1; }
+          if unzip -Z1 /tmp/data/data.zip | grep -q '^data/'; then
+            unzip -q /tmp/data/data.zip -d web/public
+          else
+            unzip -q /tmp/data/data.zip -d web/public/data
+          fi
       - name: Typecheck
         run: npx tsc --noEmit
       - name: Build static export
@@ -54,4 +78,16 @@ jobs:
           test -f dist/index.html
           test -f dist/manifest.json
           test -f dist/maplibre-gl-worker.mjs
+      # Быстрый гейт: PR падает за минуты на хроме v2 и каркасе, а не
+      # через ~25 минут полного прогона в Deploy. Полный `npm run e2e`
+      # остаётся только в Deploy. Браузер кэшируется по lock-файлу.
+      - name: Cache Playwright browsers
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      - name: Install Playwright chromium
+        run: npx playwright install --with-deps chromium
+      - name: E2E smoke
+        run: npm run e2e:smoke
 
