@@ -846,7 +846,9 @@ body:has(.v2app) {
   flex-direction: column;
   overflow: hidden;
   border-top: 1px solid var(--v2-ink);
-  background: var(--v2-paper);
+  /* Тело листа — «утопленная» бумага: тот же тон, что поле на ступень темнее
+     (--paper-sunk), поэтому стык с картой виден. Ночью остаётся --v2-paper. */
+  background: var(--paper-sunk);
   color: var(--v2-ink);
   transform: translateY(100%);
   transition: transform 220ms ease-out;
@@ -1094,7 +1096,9 @@ button.v2app-card-row:hover {
 }
 
 .v2app [data-work-card] [role="region"] {
-  background: var(--v2-paper);
+  /* То же тело панели, что у листа: --paper-sunk, чтобы карточка не сливалась
+     с бумажным полем карты (ночью — --v2-paper). */
+  background: var(--paper-sunk);
   color: var(--v2-ink);
   border: 1px solid var(--v2-ink);
   border-radius: 0;
@@ -1225,6 +1229,9 @@ button.v2app-card-row:hover {
   --v2-island-line: #e5e3dc;
   --v2-chrome-bg: #f2f1ec;
   --v2-chrome-fg: #0b0b0c;
+  /* Ночь: лист остаётся бумажным, как до токена --paper-sunk (тело панели
+     не «утоплено», иначе на тёмной сцене появился бы новый оттенок). */
+  --paper-sunk: var(--v2-paper);
 }
 
 .v2app[data-scene-tone="dark"] .v2app-island,
