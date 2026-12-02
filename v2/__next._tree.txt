@@ -1,7 +1,7 @@
 :HL["/puls-moskvy/_next/static/chunks/2dxb9f1o2fito.css","style"]
-:HL["/puls-moskvy/_next/static/chunks/33gfm79exdliq.css","style"]
+:HL["/puls-moskvy/_next/static/chunks/2x_mhdn2f7dkw.css","style"]
 :HL["/puls-moskvy/_next/static/chunks/3p_237qznfyos.css","style"]
 :HL["/puls-moskvy/fonts/Unbounded-700-cyrillic.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"v2","h":96,"c":"$Q2"}]]
-0:{"b":"5BGIW7WilDCp_o_IYkCSW","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"DthuarrVUFdtLkIW01xIj","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
