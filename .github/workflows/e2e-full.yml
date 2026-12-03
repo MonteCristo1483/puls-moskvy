@@ -1,0 +1,117 @@
+name: E2E full
+
+# Полный прогон e2e — только по кнопке. В гейте PR его нет (там 3 быстрые
+# спеки), в деплое тоже: полный набор на софтверном рендере идёт десятки
+# минут и даёт ложное красное по таймаутам, а не по коду.
+# PERF=1 добавляет перф-проверки (на раннере без GPU они частично skipped —
+# это осознанно, порог fps там не измерим).
+
+on:
+  workflow_dispatch:
+    inputs:
+      perf:
+        description: "Включить перф-проверки (PERF=1)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-full
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: Full Playwright suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # Те же данные, что в CI и Deploy: без города e2e висит на таймаутах
+      # по 90-300 с на тест и уходит за 60 минут. Кэш — чтобы не качать
+      # data.zip каждый прогон.
+      - name: Restore city data
+        id: city-data
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: web/public/data
+          key: city-data-${{ runner.os }}-v1
+
+      - name: Download city data
+        if: steps.city-data.outputs.cache-hit != 'true'
+        working-directory: .
+        env:
+          DATA_TAG: data
+          BOOTSTRAP_REPO: MonteCristo1483/karta-okruzheniya
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/data web/public/data
+          if gh release view "$DATA_TAG" >/dev/null 2>&1; then
+            echo "Источник данных: Release '$DATA_TAG' этого репозитория"
+            gh release download "$DATA_TAG" --pattern data.zip \
+              --dir /tmp/data --clobber || {
+              echo "::error::не удалось скачать data.zip из Release '$DATA_TAG'"; exit 1; }
+          elif gh release download "$DATA_TAG" -R "$BOOTSTRAP_REPO" \
+                 --pattern data.zip --dir /tmp/data --clobber 2>/dev/null; then
+            echo "::warning::Своего Release '$DATA_TAG' нет — взят снапшот из $BOOTSTRAP_REPO."
+          else
+            echo "::error::data.zip нет ни в Release '$DATA_TAG', ни в $BOOTSTRAP_REPO"; exit 1
+          fi
+          test -s /tmp/data/data.zip || {
+            echo "::error::data.zip пустой"; exit 1; }
+          if unzip -Z1 /tmp/data/data.zip | grep -q '^data/'; then
+            unzip -q /tmp/data/data.zip -d web/public
+          else
+            unzip -q /tmp/data/data.zip -d web/public/data
+          fi
+          entries=$(find web/public/data -mindepth 1 -maxdepth 1 | wc -l)
+          test "$entries" -ge 3 || {
+            echo "::error::web/public/data почти пуст ($entries записей) — данные распакованы не туда"; exit 1; }
+          ls -1 web/public/data
+
+      - name: Install
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+
+      - name: Install Playwright chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build static export
+        run: npm run build
+
+      - name: Full e2e
+        run: npm run e2e
+        env:
+          PERF: ${{ inputs.perf && '1' || '' }}
+
+      # Логи Actions закрыты без токена, а аннотации check-run читаются
+      # публично: печатаем имена упавших тестов и их error-context.
+      - name: Report failed tests
+        if: failure()
+        run: node scripts/report-e2e-failures.mjs
+
+      - name: Upload Playwright artifacts
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
