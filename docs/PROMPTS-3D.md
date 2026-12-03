@@ -1,5 +1,7 @@
 # ПРОМТЫ ДЛЯ НЕЙРОСЕТИ — «Пульс Москвы» в 3D, язык Marathon
 
+Палитра соответствует канону v1.2 (`docs/design/CANON.md`); роли вне канона помечены.
+
 Задача: увидеть, как может выглядеть **интерактивная модель Москвы** (не карта — объёмный макет города с погодой и данными) в языке индустриальной печатной маркировки.
 
 Как пользоваться: берёшь **STYLE-блок** (он одинаковый) и добавляешь к нему **сцену**. Негативы — в конце, добавляй к каждому промту.
@@ -11,7 +13,7 @@
 ## STYLE (добавлять к каждой сцене)
 
 > isometric architectural model of a city district, matte clay and painted-plastic materials, **flat pigment colours**, screen-print / risograph texture with a subtle halftone grain, **hard 1 px ink outlines on every edge**, no gradients, no glow, no reflections, single soft key light from above-left, soft contact shadow on a paper plane, generous margins like a product catalogue page;
-> palette strictly: charcoal `#0B0B0C`, paper `#F2F1EC`, bone `#F5F5F2`, acid lime `#BFE21A`, signal orange `#F2671B`, warning red `#E21E28`, steel blue `#20568A`, pale water `#9FBCC8`, pale green `#DCE3CE`, mid grey `#8F8F91`;
+> palette: источник — канон v1.2 (`docs/design/CANON.md`): charcoal `#0B0B0C`, paper `#F2F1EC`, acid lime `#C9E52E`, warning red `#E0222A`, steel blue `#1E63D6`, mid grey `#8A8D88`; продуктовые роли вне канона: bone `#F5F5F2` (роль вне канона), signal orange `#F2671B` (роль вне канона, ждёт решения владельца), pale water `#9FBCC8` (роль вне канона), pale green `#DCE3CE` (роль вне канона);
 > black rectangular label plates with white condensed mono microtext (abstract, unreadable), hazard stripes at 45°, registration marks and thin technical callouts with dot ends;
 > camera: high axonometric ~35–40°, no wide-angle distortion;
 > render: crisp 4k product render, clean surfaces, no noise, no depth-of-field blur.

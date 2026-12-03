@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-11-27T16:22:00Z",
-  "fetched_at": "2026-11-27T16:22:00Z",
+  "generated_at": "2026-12-03T07:03:40Z",
+  "fetched_at": "2026-12-03T07:03:40Z",
   "sources": {
     "works": {
       "dataset": 2855,
       "rows": 4109,
-      "fetched_at": "2026-11-27T16:22:00Z"
+      "fetched_at": "2026-12-03T07:03:40Z"
     },
     "permits": {
       "dataset": 64028,
-      "rows": 4019,
-      "fetched_at": "2026-11-27T16:22:00Z"
+      "rows": 4040,
+      "fetched_at": "2026-12-03T07:03:40Z"
     }
   },
   "stale": false,
