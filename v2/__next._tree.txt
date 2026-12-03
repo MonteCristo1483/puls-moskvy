@@ -4,4 +4,4 @@
 :HL["/puls-moskvy/fonts/Unbounded-700-cyrillic.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"v2","h":96,"c":"$Q2"}]]
-0:{"b":"1MlP1D3jcV3GxLk18YbbP","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"XWHfJrF57dGBPIc0haygJ","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
