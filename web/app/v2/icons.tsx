@@ -27,6 +27,18 @@ export type V2Field = "acid" | "ink" | "danger" | "works" | "paper" | "steel";
  */
 export const V2_ICON_PATHS: Record<V2IconKey, string> = ICON_PATHS;
 
+/**
+ * Линейные знаки (POI): у них нет силуэта — заливка съела бы окна, дверь и
+ * рёбра. Рисуем обводкой 2, как в `app/icons.ts`; остальные категории — силуэт.
+ */
+const LINE_ICONS = new Set<V2IconKey>([
+  "school",
+  "kindergarten",
+  "park",
+  "shop",
+  "subway_entrance",
+]);
+
 export function V2Glyph({
   name,
   size = 30,
@@ -34,6 +46,7 @@ export function V2Glyph({
   name: V2IconKey;
   size?: number;
 }) {
+  const line = LINE_ICONS.has(name);
   return (
     <svg
       width={size}
@@ -43,13 +56,13 @@ export function V2Glyph({
       focusable="false"
       style={{ display: "block" }}
     >
-      {/* Пути v1 нарисованы штрихом: заливка делает силуэт, а тонкий штрих
-          1,4 закрывает стыки и щели, не заливая мелкие детали. */}
+      {/* Силуэтные пути v1: заливка делает силуэт, а тонкий штрих 1,4 закрывает
+          стыки и щели. Линейные POI — только обводкой 2, без заливки. */}
       <path
         d={ICON_PATHS[name]}
-        fill="currentColor"
+        fill={line ? "none" : "currentColor"}
         stroke="currentColor"
-        strokeWidth={1.4}
+        strokeWidth={line ? 2 : 1.4}
         strokeLinecap="square"
         strokeLinejoin="miter"
       />
