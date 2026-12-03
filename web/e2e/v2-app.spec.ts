@@ -159,8 +159,8 @@ test.describe("v2 · первый экран (app)", () => {
     const pill = await page.locator("[data-v2-layers-pill]").boundingBox();
     expect(pill?.height, "пилюля, высота").toBe(44);
 
-    // Бренд 13 px, лицензия — 12 px.
-    await expect(page.locator(".v2app-brand")).toHaveCSS("font-size", "13px");
+    // Бренд 14 px, лицензия — 12 px.
+    await expect(page.locator(".v2app-brand")).toHaveCSS("font-size", "14px");
     await expect(page.locator(".v2app-license")).toHaveCSS("font-size", "12px");
 
     // Карточка-лист существует сразу (движок считает по ней padding flyTo).
@@ -328,8 +328,8 @@ test.describe("v2 · первый экран (app)", () => {
     expect(closeBox?.width, "закрытие, ширина").toBe(44);
     expect(closeBox?.height, "закрытие, высота").toBe(44);
 
-    // Адрес — 22 px Unbounded, индекс окружения — 12 px.
-    await expect(page.locator("[data-v2-card-address]")).toHaveCSS("font-size", "22px");
+    // Адрес — 24 px Unbounded, индекс окружения — 12 px.
+    await expect(page.locator("[data-v2-card-address]")).toHaveCSS("font-size", "24px");
     await expect(page.locator("[data-v2-card-score]")).toHaveCSS("font-size", "12px");
     const address = (await page.locator("[data-v2-card-address]").textContent()) ?? "";
     expect(address.trim().length, "адрес в карточке").toBeGreaterThan(3);

@@ -124,16 +124,17 @@ body:has(.v2app) {
 }
 
 .v2app-brand {
-  font: 700 13px/1 var(--v2-display);
+  font: 700 14px/1 var(--v2-display);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
 /* P3.6b: замер fps на экране (`?perf=1`). Живёт в служебной полосе 40 px,
-   поэтому не перекрывает карту и не мешает жестам. Кегль 13 px — выше минимума
-   12,5; цвет — бумага на панели (≈17:1). P3.6d: две короткие строки и
-   flex-shrink — при 390 px числа не обрезаются справа. */
+   поэтому не перекрывает карту и не мешает жестам. Кегль 12 px — нижняя ступень
+   шкалы 64/44/32/24/16/14/12 и минимум канона (CANON.md:203); цвет — бумага на
+   панели (≈17:1). P3.6d: две короткие строки и flex-shrink — при 390 px числа
+   не обрезаются справа. */
 .v2app-perf {
   display: flex;
   flex-direction: column;
@@ -142,7 +143,7 @@ body:has(.v2app) {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
-  font: 400 13px/1.15 var(--v2-mono);
+  font: 400 12px/1.15 var(--v2-mono);
   font-variant-numeric: tabular-nums;
   color: var(--v2-paper);
   white-space: nowrap;
@@ -153,7 +154,7 @@ body:has(.v2app) {
 }
 
 .v2app-perf__note {
-  font-size: 12.5px;
+  font-size: 12px;
   opacity: 0.85;
 }
 
@@ -367,7 +368,7 @@ body:has(.v2app) {
 
 .v2app-telemetry__temp {
   display: block;
-  font-size: 36px;
+  font-size: 32px;
   line-height: 0.9;
   color: var(--ink);
   white-space: nowrap;
@@ -927,7 +928,7 @@ body:has(.v2app) {
   background: var(--paper-sunk);
   color: var(--v2-ink);
   transform: translateY(100%);
-  transition: transform 220ms ease-out;
+  transition: transform var(--motion-slow) var(--ease);
   pointer-events: none;
   /* Блок 3: лист поверх островов (низ), острова — поверх карты. */
   z-index: 25;
@@ -965,7 +966,7 @@ body:has(.v2app) {
   border-left: 1px solid var(--v2-ink);
   background: transparent;
   color: var(--v2-ink);
-  font: 400 18px/1 var(--v2-mono);
+  font: 400 16px/1 var(--v2-mono);
 }
 
 .v2app-sheet__close:hover {
@@ -982,7 +983,7 @@ body:has(.v2app) {
 
 .v2app-address {
   margin: 0;
-  font: 700 22px/1.12 var(--v2-display);
+  font: 700 24px/1.12 var(--v2-display);
   letter-spacing: -0.01em;
 }
 
@@ -1271,9 +1272,9 @@ button.v2app-card-row:hover {
 .service-footer,
 .v2app-bar {
   transition:
-    background-color var(--motion-slow),
-    color var(--motion-slow),
-    border-color var(--motion-slow);
+    background-color var(--motion-slow) var(--ease),
+    color var(--motion-slow) var(--ease),
+    border-color var(--motion-slow) var(--ease);
 }
 
 /* Подписи и кнопки внутри хрома меняют цвет наследованием — переход нужен и им,
@@ -1281,9 +1282,9 @@ button.v2app-card-row:hover {
 .v2app-island *,
 .service-footer * {
   transition:
-    background-color var(--motion-slow),
-    color var(--motion-slow),
-    border-color var(--motion-slow);
+    background-color var(--motion-slow) var(--ease),
+    color var(--motion-slow) var(--ease),
+    border-color var(--motion-slow) var(--ease);
 }
 
 @media (prefers-reduced-motion: reduce) {

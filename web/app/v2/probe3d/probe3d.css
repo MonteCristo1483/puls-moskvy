@@ -22,7 +22,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
-  font: 500 10px/1.25 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font: 500 12px/1.25 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #8a877e;

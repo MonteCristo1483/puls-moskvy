@@ -34,6 +34,13 @@ import {
 //
 // Общие хелперы 3D — из `scene3d-common.ts`; существующие спеки не меняются.
 // Каждый тест открывает страницу сам, порядок не важен.
+//
+// Таймауты подняты под софтверный рендер: загрузка `works.geojson` (6,5 МБ) и
+// сборка слоя на клике блокируют главный поток до ~23,5 с, поэтому ожидания
+// сцены и слоя — с запасом (60 с точечно, 90 с на загрузку работ), а не по
+// «типичной» машине. Утверждения и числа приёмки не менялись.
+
+test.describe.configure({ timeout: 240_000 });
 
 /** Видимость слоёв сцены (зеркало `Visibility` из session.ts). */
 type SceneLayers = {
@@ -151,7 +158,7 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
   test("1. контракт видимости: layers() ↔ setLayers() в обе стороны", async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     await page.goto(SCENE_URL);
     await waitForSceneReady(page);
 
@@ -172,7 +179,7 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
   });
 
   test("2. чип «Стройки и работы» в 3D меняет видимость сцены", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     await page.goto(SCENE_URL);
     await waitForSceneReady(page);
 
@@ -204,7 +211,7 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
         return scene ? scene.layers().works === true : false;
       },
       undefined,
-      { timeout: 10_000 },
+      { timeout: 60_000 },
     );
     expect((await sceneLayers(page)).works, "после клика works включены").toBe(true);
 
@@ -216,14 +223,14 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
         return scene ? scene.layers().works === false : false;
       },
       undefined,
-      { timeout: 10_000 },
+      { timeout: 60_000 },
     );
     expect((await sceneLayers(page)).works, "повторный клик выключает works").toBe(false);
     console.log("[works] чип 3D: aria-checked и layers().works меняются вместе");
   });
 
   test("3. работы реально в сцене: stats.works > 4000 на z13", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     await page.goto(SCENE_URL);
     await waitForSceneReady(page);
 
@@ -231,19 +238,20 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
     await page.evaluate(() => {
       (window as unknown as SceneWorksWin).__v2Scene3d!.setView(null, 3000);
     });
-    await waitForSettled(page);
+    await waitForSettled(page, 60_000);
     await page.waitForFunction(
       () => (window as unknown as SceneWorksWin).__v2Scene3d!.snapshot().tileZoom === 13,
       undefined,
-      { timeout: 30_000 },
+      { timeout: 60_000 },
     );
 
     await applyLayers(page, { works: true });
-    // 6,5 МБ works.geojson: первый показ слоя ждёт загрузку и построение.
+    // 6,5 МБ works.geojson: первый показ слоя ждёт загрузку, парсинг и сборку
+    // геометрии — на софтверном рендере пауза главного потока доходит до 23,5 с.
     await page.waitForFunction(
       () => Number((window as unknown as SceneWorksWin).__v2Scene3d!.snapshot().works) > 0,
       undefined,
-      { timeout: 30_000 },
+      { timeout: 90_000 },
     );
     const stats = await sceneSnapshot(page);
     // 4498 = 4109 фич + развёрнутые GeometryCollection (385) в works-store.ts.
@@ -256,7 +264,7 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
   });
 
   test("4. ?work= двигает камеру (> 100 м) и открывает карточку", async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(240_000);
     const id = firstWorkId();
 
     await page.goto(SCENE_URL);
@@ -280,7 +288,7 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
       { timeout: 90_000 },
     );
     // Дождаться конца перелёта: высота фокуса ровно 800 м (не «≈».)
-    await waitForSettled(page);
+    await waitForSettled(page, 60_000);
 
     const moved = await sceneSnapshot(page);
     const shift = Math.hypot(moved.centerX - before.centerX, moved.centerZ - before.centerZ);
@@ -302,7 +310,7 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
   test("5. красные зоны на z13: stats.redzones ≥ 2000 и выключаются", async ({
     page,
   }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(240_000);
     await page.goto(SCENE_URL);
     await waitForSceneReady(page);
 
@@ -314,11 +322,11 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
     await page.evaluate(() => {
       (window as unknown as SceneWorksWin).__v2Scene3d!.setView(null, 3000);
     });
-    await waitForSettled(page);
+    await waitForSettled(page, 60_000);
     await page.waitForFunction(
       () => (window as unknown as SceneWorksWin).__v2Scene3d!.snapshot().tileZoom === 13,
       undefined,
-      { timeout: 30_000 },
+      { timeout: 60_000 },
     );
     // Тайлы z13 (в т.ч. overlays.pmtiles для зон) — ждём штатный поток сцены.
     // Полный поток на headless — 73 с (~9 тяжёлых z13-тайлов): для приёмки зон
@@ -345,7 +353,7 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
     await page.waitForFunction(
       () => Number((window as unknown as SceneWorksWin).__v2Scene3d!.snapshot().redzones) === 0,
       undefined,
-      { timeout: 10_000 },
+      { timeout: 60_000 },
     );
     expect((await sceneLayers(page)).redzones, "чип redzones выключен").toBe(false);
 
@@ -353,7 +361,7 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
     await page.waitForFunction(
       () => Number((window as unknown as SceneWorksWin).__v2Scene3d!.snapshot().redzones) > 0,
       undefined,
-      { timeout: 10_000 },
+      { timeout: 60_000 },
     );
     const back = await sceneSnapshot(page);
     console.log(`[works] redzones обратно: ${back.redzones} фич`);
@@ -363,10 +371,10 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
   test("6. контраст токенов: красный зон и янтарь работ ≥ 3:1 на бумаге", async ({
     page,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     // 3D-страница продукта: токены живут в :root из skin-v2.css.
     await page.goto(SCENE_URL);
-    await page.locator("[data-v2]").waitFor({ state: "attached", timeout: 30_000 });
+    await page.locator("[data-v2]").waitFor({ state: "attached", timeout: 60_000 });
 
     const tokens = await page.evaluate(() => {
       const style = getComputedStyle(document.documentElement);
@@ -405,7 +413,7 @@ test.describe("v2 · 3D-сцена: работы и красные зоны", ()
     await page.evaluate(() => {
       (window as unknown as SceneWorksWin).__v2Scene3d!.setView(null, 3000);
     });
-    await waitForSettled(page);
+    await waitForSettled(page, 60_000);
     await applyLayers(page, { works: true, redzones: true });
     await page.waitForFunction(
       () => {

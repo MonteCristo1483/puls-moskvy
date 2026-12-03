@@ -46,6 +46,12 @@ import {
   type ColorMode,
 } from "./color-modes";
 import {
+  readV3dPaletteVariant,
+  v3dPalette,
+  v3dPaintFor,
+  type V3dPaletteVariant,
+} from "./palette-3d";
+import {
   areaGeometryBytes,
   buildAreaGeometry,
   createBasemapArchive,
@@ -58,7 +64,6 @@ import {
   NIGHT,
   SUN_BASE_Y,
   SUN_DIR,
-  TOKENS,
   createAreaMaterial,
   createGround,
   createLightRig,
@@ -468,6 +473,12 @@ export type Scene3dOptions = {
    * `buildings-facade`: одна приёмка «стена и окна» на обе сцены.
    */
   windows?: "near" | "off";
+  /**
+   * `?palette=mono|roles|clair|clair2|roleskeep` — превью красок 3D (тот же query, что
+   * у 2D, см. `palette-3d.ts`). Не задан — читается из URL; без параметра
+   * палитра прежняя (кадр байт в байт).
+   */
+  palette?: V3dPaletteVariant | null;
   onStatus?: (text: string) => void;
   onStats?: (stats: Scene3dStats) => void;
   /** Тап/клик по дому: id и свойства. Пустое место — null. */
@@ -681,6 +692,14 @@ export async function mountScene3d(
   const lookStyled = lookNext || lookSlate;
   /** `?windows=off`: окна выключены независимо от LOD (кадр «плоские стены»). */
   const windowsOff = options.windows === "off";
+  /**
+   * `?palette=` — временное превью красок 3D: подложка, вода, зелень, стены,
+   * крыши. Без параметра `palette` — дефолтные токены и палитра по хешу id,
+   * то есть прежний кадр без единого изменённого пикселя.
+   */
+  const paletteVariant: V3dPaletteVariant | null =
+    options.palette ?? readV3dPaletteVariant(window.location.search);
+  const palette = v3dPalette(paletteVariant);
 
   const canvas = document.createElement("canvas");
   canvas.className = "v3d-canvas";
@@ -702,7 +721,7 @@ export async function mountScene3d(
     // рисуются только по этой маске (см. terrain.ts → writePlateMask).
     stencil: true,
   });
-  renderer.setClearColor(new THREE.Color(TOKENS.land), 1);
+  renderer.setClearColor(new THREE.Color(palette.land), 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -711,7 +730,7 @@ export async function mountScene3d(
   renderer.shadowMap.autoUpdate = false;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(TOKENS.land);
+  scene.background = new THREE.Color(palette.land);
 
   const { sun, hemi } = createLightRig();
   sun.target.position.set(0, 0, 0);
@@ -729,15 +748,15 @@ export async function mountScene3d(
   const plateSpan = plateSpanOf(plateRings);
   const plateBounds = plateBoundsOf(plateRings);
 
-  const ground = createGround();
-  const plate: PlateHandle = createPlate();
+  const ground = createGround(palette.land);
+  const plate: PlateHandle = createPlate(palette.land);
   scene.add(ground, plate.group);
 
   // Маски земли/воды/дорог: прямоугольник области — грубый отсев (дешевле
   // stencil-теста), stencil-маска плиты — точная кромка контура и эксклавов.
   // Раньше прямоугольник был единственной маской, и заливки висели над бумагой.
-  const greenMaterial = createAreaMaterial(TOKENS.green, CITY);
-  const waterMaterial = createAreaMaterial(TOKENS.water, CITY);
+  const greenMaterial = createAreaMaterial(palette.green, CITY);
+  const waterMaterial = createAreaMaterial(palette.water, CITY);
   testPlateMask(greenMaterial);
   testPlateMask(waterMaterial);
 
@@ -1217,13 +1236,16 @@ export async function mountScene3d(
    * легенда), иначе палитра §1, иначе `undefined` — палитра Фазы 0 по хешу id,
    * то есть утверждённый кадр.
    */
-  const paintFor = lookNext
-    ? paintForLookNext
-    : lookSlate
-      ? paintForLookSlate
-      : colorMode !== null
-        ? (building: Building) => paintForColorMode(colorMode, building)
-        : undefined;
+  const palettePaint = v3dPaintFor(palette);
+  const paintFor =
+    palettePaint ??
+    (lookNext
+      ? paintForLookNext
+      : lookSlate
+        ? paintForLookSlate
+        : colorMode !== null
+          ? (building: Building) => paintForColorMode(colorMode, building)
+          : undefined);
 
   const startFetch = (entry: TileEntry) => {
     entry.state = "fetch";
@@ -1584,10 +1606,10 @@ export async function mountScene3d(
     lod.uNightMix.value = nightLift && lighting ? lighting.night : 0;
     // Торец hazard, светлая кромка и её линия — unlit: гасим тем же «светом дня».
     plate.setExposure(lighting ? lighting.exposure : 1);
-    // Фон-бумага: днём ровно TOKENS.land, ночью — «чернильное небо».
+    // Фон-бумага: днём ровно palette.land (по умолчанию TOKENS.land), ночью — «чернильное небо».
     const background = scene.background;
     if (background instanceof THREE.Color) {
-      background.set(TOKENS.land);
+      background.set(palette.land);
       // У палитр с ночным подъёмом лист не темнеет: ночь читается по плите,
       // теням и светящимся окнам — ровно как на референсе r06.
       if (lighting && !nightLift) background.lerp(NIGHT_SKY, lighting.night);

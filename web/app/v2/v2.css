@@ -92,7 +92,7 @@ body:has(.v2-root) {
 .v2-head__mark {
   font-family: var(--v2-pixel);
   font-weight: 400;
-  font-size: clamp(40px, 9vw, 72px);
+  font-size: clamp(32px, 9vw, 64px);
   line-height: 0.74;
   letter-spacing: 0.02em;
   color: var(--v2-paper);

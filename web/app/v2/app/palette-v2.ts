@@ -56,6 +56,137 @@ export function readFacadeTone(search: string): V2Tone {
   return new URLSearchParams(search).get("tone") === "soft" ? "soft" : "hard";
 }
 
+// ── P3.7 · ПРЕВЬЮ ВАРИАНТОВ ПАЛИТРЫ ─────────────────────────────────────────
+//
+// Временный слой для выбора владельцем, включается ТОЛЬКО query-параметром
+// `?palette=mono|roles|clair|clair2`. Без параметра палитра прежняя, бит-в-бит
+// (дефолт не меняется). Значения — из CANON.md §II.1/§II.2, не «на глаз».
+//
+//   · mono   — «маркировка»: нейтральная бумажная подложка, цвет остаётся
+//     только на ролях-сигналах (метро — синий структуры, работы — маджента,
+//     опасность — красный, выбор — кислота);
+//   · roles  — «канонные роли»: вода — циан, зелень — мятно-серый, сигналы те
+//     же, что в mono;
+//   · clair  — clair-obscur, сильный контраст: тёмные массы домов (стена —
+//     канонная линия `#2E2E30`) против бумажного поля, цвет — редкая вспышка;
+//   · clair2 — clair-obscur, мягкий: те же тихие подложки, но стена `#D6D3CA`
+//     и крыша `#E7E4DC` — дома читаются массой, не проваливаясь в чёрный.
+export type V2PaletteVariant = "mono" | "roles" | "clair" | "clair2";
+
+/** `?palette=`; пустое/чужое значение — `null` (текущий вид). */
+export function readPaletteVariant(search: string): V2PaletteVariant | null {
+  const raw = new URLSearchParams(search).get("palette");
+  return raw === "mono" || raw === "roles" || raw === "clair" || raw === "clair2"
+    ? raw
+    : null;
+}
+
+/** Краски варианта: перекрывают только перечисленные роли. */
+type V2VariantPaint = {
+  wall: string;
+  roof: string;
+  land: string;
+  landUse: string;
+  park: string;
+  wood: string;
+  water: string;
+  tree: string;
+  treeDark: string;
+  road: string;
+  roadCasing: string;
+  poiMetro: string;
+  poiPinMetro: string;
+  poiGreen: string;
+  poiPinGreen: string;
+  redzone: string;
+  redIcon: string;
+  selected: string;
+};
+
+/**
+ * Подложка clair-obscur, общая у обоих клайров: поле спокойное, почти
+ * монохромное; вода — серо-слэйт без голубизны, зелень — тихий мятно-серый;
+ * цвет остаётся редкой вспышкой (метро/красное/выбор — канон). Различаются
+ * только массы домов, поэтому тон стен/крыш задаётся в самих вариантах.
+ */
+const V2_CLAIR_GROUND: Omit<V2VariantPaint, "wall" | "roof"> = {
+  land: "#F2F1EC",
+  landUse: "#EAE7DF",
+  park: "#C3CEC0",
+  wood: "#AEBAA9",
+  water: "#AEBABC",
+  tree: "#C3CEC0",
+  treeDark: "#9FAE9C",
+  road: "#FFFFFF",
+  roadCasing: "#8A8D88",
+  poiMetro: "#1E63D6",
+  poiPinMetro: "#1E63D6",
+  poiGreen: "#0B0B0C",
+  poiPinGreen: "#0B0B0C",
+  redzone: "#E0222A",
+  redIcon: "#E0222A",
+  selected: ACID,
+};
+
+// Метро/работы/опасность/выбор — канон во всех вариантах (K-03). Пин зелени в
+// `roles` и клайрах чернильный: парки уже цветные, второй цвет вне канона не
+// вводим.
+const V2_VARIANTS: Record<V2PaletteVariant, V2VariantPaint> = {
+  mono: {
+    wall: "#E8E6DF",
+    roof: "#F1EFE9",
+    land: "#F2F1EC",
+    landUse: "#E4E2D9",
+    park: "#E1E0D8",
+    wood: "#D8D6CE",
+    water: "#DCDAD3",
+    tree: "#D3D1C9",
+    treeDark: "#C9C7BF",
+    road: "#FFFFFF",
+    roadCasing: "#8A8D88",
+    poiMetro: "#1E63D6",
+    poiPinMetro: "#1E63D6",
+    poiGreen: "#0B0B0C",
+    poiPinGreen: "#0B0B0C",
+    redzone: "#E0222A",
+    redIcon: "#E0222A",
+    selected: ACID,
+  },
+  roles: {
+    wall: "#E8E6DF",
+    roof: "#F1EFE9",
+    land: "#F2F1EC",
+    landUse: "#EDEBE4",
+    park: "#AFC7BC",
+    wood: "#9DB6AA",
+    water: "#2BC0D8",
+    tree: "#AFC7BC",
+    treeDark: "#9DB6AA",
+    road: "#FFFFFF",
+    roadCasing: "#8A8D88",
+    poiMetro: "#1E63D6",
+    poiPinMetro: "#1E63D6",
+    poiGreen: "#0B0B0C",
+    poiPinGreen: "#0B0B0C",
+    redzone: "#E0222A",
+    redIcon: "#E0222A",
+    selected: ACID,
+  },
+  clair: {
+    ...V2_CLAIR_GROUND,
+    // Стена — канонная линия II.2 `#2E2E30`, крыша на ступень светлее: массы
+    // домов дают городу контраст, бумага остаётся полем.
+    wall: "#2E2E30",
+    roof: "#3B3C39",
+  },
+  clair2: {
+    ...V2_CLAIR_GROUND,
+    // Мягкий клайр: те же тихие подложки, но дома — тёплые серые массы.
+    wall: "#D6D3CA",
+    roof: "#E7E4DC",
+  },
+};
+
 /** Базовая палитра без ролей тона: их подставляет `v2Palette(tone)`. */
 const V2_PALETTE_BASE: Palette = {
   // Роли, которых нет в задании v2 (routeCore, iso, pill-классы, roadMark),
@@ -121,28 +252,63 @@ const V2_PALETTE_BASE: Palette = {
 /**
  * Палитра v2 выбранного тона. Все роли стены и крыши — один тон: модель
  * плоская, ступени индекса город не раскрашивают (это закреплено в e2e).
+ *
+ * `variant` — временное превью `?palette=mono|roles|clair|clair2` (см. V2_VARIANTS). При
+ * `null` (дефолт) результат тот же, что и до появления варианта, бит-в-бит.
  */
-export function v2Palette(tone: V2Tone = V2_DEFAULT_TONE): Palette {
+export function v2Palette(
+  tone: V2Tone = V2_DEFAULT_TONE,
+  variant: V2PaletteVariant | null = null,
+): Palette {
+  const paint = variant === null ? null : V2_VARIANTS[variant];
   const { wall, roof } = V2_TONES[tone];
-  return {
+  const body = paint?.wall ?? wall;
+  const top = paint?.roof ?? roof;
+  const palette: Palette = {
     ...V2_PALETTE_BASE,
-    vlow: wall,
-    low: wall,
-    mid: wall,
-    high: wall,
-    vhigh: wall,
-    roofVlow: roof,
-    roofLow: roof,
-    roofMid: roof,
-    roofHigh: roof,
-    roofVhigh: roof,
-    roofDim: roof,
-    otherOverview: wall,
-    other: wall,
-    roofOtherOverview: roof,
-    roofOther: roof,
+    vlow: body,
+    low: body,
+    mid: body,
+    high: body,
+    vhigh: body,
+    roofVlow: top,
+    roofLow: top,
+    roofMid: top,
+    roofHigh: top,
+    roofVhigh: top,
+    roofDim: top,
+    otherOverview: body,
+    other: body,
+    roofOtherOverview: top,
+    roofOther: top,
     // dim/нежилые — тот же тон: плоская краска без «второй серой» шкалы.
-    dim: wall,
+    dim: body,
+  };
+  if (paint === null) return palette;
+  // Превью: подменяем только подложку и сигнальные роли, остальное — как есть.
+  // Ключи V2_PALETTE_BASE уже на месте, поэтому порядок ключей не меняется.
+  return {
+    ...palette,
+    land: paint.land,
+    landUse: paint.landUse,
+    park: paint.park,
+    wood: paint.wood,
+    water: paint.water,
+    tree: paint.tree,
+    treeDark: paint.treeDark,
+    roadMinor: paint.road,
+    roadMajor: paint.road,
+    roadCasing: paint.roadCasing,
+    roadMajorCasing: paint.roadCasing,
+    poiMetro: paint.poiMetro,
+    poiPinMetro: paint.poiPinMetro,
+    poiGreen: paint.poiGreen,
+    poiPinGreen: paint.poiPinGreen,
+    redzone: paint.redzone,
+    redIcon: paint.redIcon,
+    selected: paint.selected,
+    selectedBody: paint.selected,
+    selectedRoof: paint.selected,
   };
 }
 

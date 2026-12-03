@@ -172,7 +172,8 @@ test.describe("HUD замера fps", () => {
     const p95 = Number((/p95\s+(\d+[,.]\d)/.exec(text)?.[1] ?? "0").replace(",", "."));
     expect(fps).toBeGreaterThan(0);
     expect(p95).toBeGreaterThan(0);
-    expect(done.fontSize, "кегль HUD ≥12,5").toBeGreaterThanOrEqual(12.5);
+    // Канон: минимум 12 px, шкала 64/44/32/24/16/14/12 (CANON.md:203); 12,5 не нормирован.
+    expect(done.fontSize, "кегль HUD ≥12").toBeGreaterThanOrEqual(12);
   });
 
   test("3b. HUD без обрезки: две строки влезают в полосу 390 px", async ({ page }) => {
