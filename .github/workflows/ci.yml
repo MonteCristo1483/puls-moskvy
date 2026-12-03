@@ -48,6 +48,10 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install
         run: npm ci
+      # Зеркало канона (docs/design/CANON.md) обязано совпадать с SHA-256
+      # из своей шапки: иначе правка канона уедет в прод незамеченной.
+      - name: Canon mirror check
+        run: npm run canon:check
       # Смоук-гейт гоняет 8 спек v2, а без города они висят на таймаутах:
       # проверено локально — без `web/public/data` прогон уходит за 40 минут
       # и красный. Поэтому данные те же, что в Deploy, но с кэшем: первый
