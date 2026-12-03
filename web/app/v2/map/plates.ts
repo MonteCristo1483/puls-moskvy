@@ -83,7 +83,8 @@ function drawGlyph(
 function poiPlate(icon: V2IconKey): ImageData {
   const { canvas, ctx } = makeCanvas(PLATE.poi);
   drawPlate(ctx, canvas.width, canvas.height, C.paper);
-  // Глиф 13 CSS px: силуэт читается, но остаётся воздух до рамки.
+  // Глиф 13 CSS px в плашке 22: знак читается, но остаётся воздух до рамки.
+  // Пути линейные (обводка, не силуэт) — заливка съела бы окна и рёбра.
   drawGlyph(
     ctx,
     V2_ICON_PATHS[icon],
@@ -91,7 +92,7 @@ function poiPlate(icon: V2IconKey): ImageData {
     canvas.height / 2,
     Math.round(13 * RATIO),
     C.ink,
-    icon === "subway_entrance",
+    true,
   );
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }

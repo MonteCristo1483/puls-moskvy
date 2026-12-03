@@ -11,7 +11,7 @@
 | погода | `web/app/weather-layer.tsx` | `web/app/v2/app/telemetry-v2.tsx:161-203` | ЕСТЬ | `v2-telemetry-panel.spec.ts` (панель); 3D-e2e нет |
 | работы | `web/app/layers/works.tsx` | `web/app/v2/app/layers-v2.tsx:99-105`, `web/app/v3d/works-layer.ts` | ЕСТЬ | `v2-scene3d-works.spec.ts` |
 | «рядом» | `web/app/building-sheet.tsx` | `web/app/v2/app/building-card-v2.tsx:148-171` | ЕСТЬ | `s8-nearby.spec.ts` (2D); 3D-e2e нет |
-| POI-плашки | `web/app/map/poi.ts:125-136` (`POI_LAYER_DEFS`), плашка `:13-26` | `web/app/v3d/poi-labels.ts` | есть за флагом `?plates`, 3 варианта a/b/c на выбор | 3D-e2e нет |
+| POI-плашки | `web/app/map/poi.ts:125-136` (`POI_LAYER_DEFS`), плашка `:13-26` | `web/app/v3d/poi-labels.ts` — пиктограммы из общего `web/app/icons.ts`, 22×22, кислота + кольцо 1 px | есть, включено по умолчанию (`?plates=0` выключает) | 3D-e2e нет |
 | атмосфера/осадки | `web/app/weather-layer.tsx`, `atmosphere.spec.ts` | только `?sky=`, `web/app/v2/app/sky-v2.tsx:64-89` | ЧАСТИЧНО | 3D-e2e нет |
 | контрол атрибуции | статичный текст в хроме, `web/app/v2/app/AppScreen.tsx:127-129` | — | НЕТ | `s10-attribution.spec.ts` (2D) |
 | индикатор свежести | `web/app/v2/app/telemetry-v2.tsx:196-203` (общий хром) | тот же хром; отдельного 3D-индикатора нет | ЧАСТИЧНО | `s9-freshness.spec.ts` (2D) |

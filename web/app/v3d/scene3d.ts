@@ -108,7 +108,7 @@ import {
 } from "./trees";
 import { createWorksLayer, type WorksLayer } from "./works-layer";
 import { createRedzonesLayer, type RedzonesLayer } from "./redzones-layer";
-import { createPoiLabels, type PlateVariant, type PoiLabels } from "./poi-labels";
+import { createPoiLabels, type PoiLabels } from "./poi-labels";
 import { projectToScreen } from "./screen-project";
 import { moscowInstantAt, sunPosition } from "../solar";
 import "./scene3d.css";
@@ -454,10 +454,10 @@ export type Scene3dOptions = {
   /** Выноски (чёрные плашки с линиями). По умолчанию есть. */
   labels?: boolean;
   /**
-   * `?plates=a|b|c` — вариант POI-плашек (глиф/имя, компоновка). Без флага
-   * слоя нет: утверждённый кадр не меняется ни на пиксель.
+   * `?plates=0` выключает POI-плашки (вид один, без буквенных вариантов).
+   * По умолчанию слой включён.
    */
-  plates?: PlateVariant;
+  plates?: boolean;
   /** Подсветка выбранного дома: outline (дефолт) | fill | marker. */
   selectionMode?: Scene3dSelectionMode;
   /**
@@ -683,8 +683,8 @@ export async function mountScene3d(
   const onStatus = options.onStatus;
   const debugMode = options.debug === true;
   const showLabels = options.labels !== false;
-  /** `?plates=a|b|c`: слой POI-плашек. Без флага его нет вовсе. */
-  const platesVariant: PlateVariant | null = showLabels ? (options.plates ?? null) : null;
+  /** `?plates=0`: слой POI-плашек выключен; по умолчанию включён. */
+  const showPlates = showLabels && options.plates === true;
   /** Вариант подсветки выбора; чужие значения — дефолтный контур. */
   const selectionMode: Scene3dSelectionMode =
     options.selectionMode === "fill" || options.selectionMode === "marker"
@@ -2029,7 +2029,7 @@ export async function mountScene3d(
   }
 
   // POI-плашки: отдельная подсистема, старые ANNOTATIONS не трогает.
-  const poiLabels = platesVariant ? createPoiLabels({ variant: platesVariant }) : null;
+  const poiLabels = showPlates ? createPoiLabels() : null;
   if (poiLabels) host.appendChild(poiLabels.layer);
 
   type LabelHandle = {

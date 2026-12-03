@@ -21,17 +21,20 @@
  * Пересборка набора — по флагу (`needsSelect`) при смене тайлов, LOD или вида;
  * спокойный кадр DOM не трогает. Проекция — общий `projectToScreen`, тот же,
  * что у `ANNOTATIONS`.
+ *
+ * Вид один (утверждается, без буквенных вариантов): кислотный квадрат 22×22
+ * с кольцом 1 px `#0b0b0c` и пиктограммой 18 px; имя — mono 12 px на бумажной
+ * подложке справа, только на близкой камере (H < 500 м). Плашки включены
+ * по умолчанию; `?plates=0` выключает слой.
  */
 import { PMTiles } from "pmtiles";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import type * as THREE from "three";
+import { ICON_PATHS, type IconKey } from "../icons";
 import { OVERLAYS_URL } from "./redzones-layer";
 import { TILE_EXTENT, tilePointToMeters } from "./projection";
 import { projectToScreen } from "./screen-project";
-
-/** Варианты вида плашки, `?plates=a|b|c`. */
-export type PlateVariant = "a" | "b" | "c";
 
 /** Жёсткий кап плашек на кадр (канон: ограничивать число объектов на экране). */
 export const MAX_PLATES = 24;
@@ -46,17 +49,19 @@ const MARGIN_PX = 6;
 /** Вынос плашки над точкой, CSS px. */
 const LIFT_PX = 16;
 
-/** Глиф — одна буква моно; цвет и рамка — в CSS. */
-const GLYPH: Record<string, string> = {
-  subway_entrance: "М",
-  school: "Ш",
-  kindergarten: "Д",
-  park: "П",
-  rail_platform: "Э",
-  shop: "Т",
+/** Пиктограмма типа — путь из общего набора `ICON_PATHS` (тот же, что у 2D). */
+const ICON: Record<string, IconKey> = {
+  subway_entrance: "subway_entrance",
+  school: "school",
+  kindergarten: "kindergarten",
+  park: "park",
+  rail_platform: "rail_platform",
+  shop: "shop",
 };
 
-/** Подпись типа для варианта «c» (2D-словарь `map/poi.ts`, без импорта maplibre). */
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Подпись типа, когда у POI нет имени (2D-словарь `map/poi.ts`, без импорта maplibre). */
 const KIND: Record<string, string> = {
   subway_entrance: "Метро",
   school: "Школа",
@@ -117,8 +122,9 @@ type Handle = {
   dot: HTMLElement;
   plate: HTMLElement;
   glyph: HTMLElement;
+  icon: SVGPathElement;
+  fallback: HTMLElement;
   name: HTMLElement;
-  kind: HTMLElement;
 };
 
 type Placed = {
@@ -163,12 +169,12 @@ const gapBetween = (
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(Math.max(value, min), Math.max(min, max));
 
-export function createPoiLabels(options: { variant: PlateVariant }): PoiLabels {
+export function createPoiLabels(): PoiLabels {
   const archive = new PMTiles(OVERLAYS_URL);
 
   const layer = document.createElement("div");
   layer.className = "poi-labels";
-  layer.dataset.plates = options.variant;
+  layer.dataset.plates = "1";
   layer.dataset.near = "0";
   layer.setAttribute("aria-hidden", "true");
 
@@ -183,17 +189,33 @@ export function createPoiLabels(options: { variant: PlateVariant }): PoiLabels {
     plate.className = "poi-label__plate";
     const glyph = document.createElement("i");
     glyph.className = "poi-label__glyph";
+    // Та же геометрия, что у иконок погоды: 18 px, штрих 2 unit (1,5 px).
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "18");
+    svg.setAttribute("height", "18");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "square");
+    svg.setAttribute("stroke-linejoin", "miter");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    const icon = document.createElementNS(SVG_NS, "path");
+    svg.append(icon);
+    // Неизвестный тип — точка вместо пиктограммы (букв в языке нет).
+    const fallback = document.createElement("i");
+    fallback.className = "poi-label__fallback";
+    glyph.append(svg, fallback);
     const text = document.createElement("span");
     text.className = "poi-label__text";
     const name = document.createElement("span");
     name.className = "poi-label__name";
-    const kind = document.createElement("span");
-    kind.className = "poi-label__kind";
-    text.append(name, kind);
+    text.append(name);
     plate.append(glyph, text);
     root.append(dot, plate);
     layer.appendChild(root);
-    pool.push({ root, dot, plate, glyph, name, kind });
+    pool.push({ root, dot, plate, glyph, icon, fallback, name });
   }
 
   const tiles = new Map<string, PoiFeature[]>();
@@ -298,10 +320,11 @@ export function createPoiLabels(options: { variant: PlateVariant }): PoiLabels {
       const label = candidate.feature.name || kind;
       if (!label) continue;
       const handle = pool[placed.length];
-      handle.glyph.textContent = GLYPH[candidate.feature.type] ?? "•";
+      const icon = ICON[candidate.feature.type];
+      const path = icon ? ICON_PATHS[icon] : "";
+      handle.glyph.dataset.icon = path ? "1" : "0";
+      handle.icon.setAttribute("d", path);
       handle.name.textContent = label;
-      // У именованного POI тип — вторая строка вида «c»; без имени он уже в подписи.
-      handle.kind.textContent = candidate.feature.name ? kind : "";
       handle.root.hidden = false;
       const w = handle.plate.offsetWidth;
       const h = handle.plate.offsetHeight;

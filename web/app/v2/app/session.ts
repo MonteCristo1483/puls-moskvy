@@ -38,7 +38,6 @@ import type {
 // Только тип: статический импорт `color-modes` потащил бы `three` в чанк
 // маршрута. Разбор флага — рядом с `readSelectionMode`, как у остальных.
 import type { ColorMode } from "../../v3d/color-modes";
-import type { PlateVariant } from "../../v3d/poi-labels";
 import {
   ensureIndex3d,
   hasIndex3dEntry,
@@ -262,13 +261,12 @@ export function readWindowsMode(search: string): V2WindowsMode {
 }
 
 /**
- * `?plates=a|b|c` — вариант POI-плашек в 3D: a — глиф+имя строкой,
- * b — только глиф (имя на близкой камере), c — имя в две строки + тип.
- * Без флага — `null`: слоя плашек нет, утверждённый кадр не меняется.
+ * POI-плашки в 3D включены по умолчанию (вид один, без буквенных вариантов).
+ * `?plates=0` или `?plates=off` выключают слой.
  */
-export function readPlatesParam(search: string): PlateVariant | null {
+export function readPlatesParam(search: string): boolean {
   const raw = new URLSearchParams(search).get("plates");
-  return raw === "a" || raw === "b" || raw === "c" ? raw : null;
+  return raw !== "0" && raw !== "off";
 }
 
 /**
@@ -546,8 +544,8 @@ export function useV2Session(): V2Session {
             look: readLookParam(search) ?? undefined,
             // ?windows=off — плоские стены: тот же флаг, что у 2D-слоя окон.
             windows: readWindowsMode(search),
-            // ?plates=a|b|c — вариант вида POI-плашек (эксперимент, без флага нет).
-            plates: readPlatesParam(search) ?? undefined,
+            // POI-плашки включены по умолчанию; ?plates=0 выключает.
+            plates: readPlatesParam(search),
             // Кадр продукта — не плоский план: высота 760 м даёт объём и окна
             // (тот же ракурс, что в p2b-phone: Матросская Тишина и квартал).
             view: { height: 760, cx: 325, cz: 240 },

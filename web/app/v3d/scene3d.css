@@ -64,9 +64,10 @@
   white-space: nowrap;
 }
 
-/* POI-плашки (`?plates=a|b|c`): бумага с чернильной рамкой 1 px — та же норма,
-   что у 2D-плашки POI. Слой ниже старых выносок (z 3), событий не ловит.
-   Три набора правил отличаются компоновкой, не цветом. */
+/* POI-плашки (по умолчанию; `?plates=0` выключает): вид один. Кислотный
+   квадрат 22×22 с кольцом 1 px
+   чернил и пиктограммой 18 px; имя — mono 12 px на бумажной подложке справа,
+   только на близкой камере. Слой ниже старых выносок (z 2), событий не ловит. */
 .poi-labels {
   position: absolute;
   inset: 0;
@@ -89,39 +90,54 @@
   background: #0b0b0c;
 }
 
+/* 22×22: рамка 1 + поле 1 + глиф 18 = 22. */
 .poi-label__plate {
   position: absolute;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 7px 4px;
-  border: 1px solid #0b0b0c;
-  border-radius: 2px;
-  background: #f5f5f2;
-  color: #0b0b0c;
-  font: 600 12px/1.2 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
+  gap: 4px;
 }
 
 .poi-label__glyph {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 1px;
-  background: #0b0b0c;
-  color: #f5f5f2;
-  font-size: 10px;
-  font-style: normal;
-  line-height: 1;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  padding: 1px;
+  border: 1px solid #0b0b0c;
+  border-radius: 0;
+  background: #c9e52e;
+  color: #0b0b0c;
 }
 
+.poi-label__glyph svg {
+  display: block;
+}
+
+.poi-label__glyph[data-icon="0"] svg {
+  display: none;
+}
+
+.poi-label__fallback {
+  display: block;
+  width: 4px;
+  height: 4px;
+  background: #0b0b0c;
+}
+
+.poi-label__glyph[data-icon="1"] .poi-label__fallback {
+  display: none;
+}
+
+/* Имя — только на близкой камере (`data-near="1"`, H < 500 м). */
 .poi-label__text {
+  display: none;
+}
+
+.poi-labels[data-near="1"] .poi-label__text {
   display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
 }
 
 .poi-label__name {
@@ -129,98 +145,14 @@
   max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.poi-label__kind {
-  display: none;
-}
-
-/* a — компактная строка: глиф + имя, тип не показываем. */
-.poi-labels[data-plates="a"] .poi-label__plate {
-  padding: 2px 6px 3px;
-}
-
-/* b — только глиф в квадрате; имя появляется на близкой камере (< 500 м). */
-.poi-labels[data-plates="b"] .poi-label__plate {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  gap: 0;
-  justify-content: center;
-}
-
-.poi-labels[data-plates="b"] .poi-label__glyph {
-  width: 22px;
-  height: 22px;
-  background: transparent;
-  color: #0b0b0c;
-  font-size: 12px;
-}
-
-.poi-labels[data-plates="b"] .poi-label__text {
-  display: none;
-}
-
-.poi-labels[data-plates="b"][data-near="1"] .poi-label__plate {
-  width: auto;
-  padding: 2px 6px 3px;
-  gap: 6px;
-  justify-content: flex-start;
-}
-
-.poi-labels[data-plates="b"][data-near="1"] .poi-label__glyph {
-  width: 14px;
-  height: 14px;
-  background: #0b0b0c;
-  color: #f5f5f2;
-  font-size: 10px;
-}
-
-.poi-labels[data-plates="b"][data-near="1"] .poi-label__text {
-  display: inline-flex;
-}
-
-/* c — плотная строка: имя в две строки, тип мелким капсом с широким трекингом. */
-.poi-labels[data-plates="c"] .poi-label__plate {
-  align-items: flex-start;
-  gap: 7px;
-  padding: 4px 9px 5px;
+  padding: 2px 5px 3px;
+  border: 1px solid #0b0b0c;
   border-radius: 0;
-}
-
-.poi-labels[data-plates="c"] .poi-label__glyph {
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  font-size: 10px;
-}
-
-.poi-labels[data-plates="c"] .poi-label__text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  max-width: 128px;
-}
-
-.poi-labels[data-plates="c"] .poi-label__name {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  max-width: 128px;
-  line-height: 1.15;
-  letter-spacing: 0.03em;
-  white-space: normal;
-}
-
-.poi-labels[data-plates="c"] .poi-label__kind {
-  display: block;
-  color: #6b6862;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  line-height: 1;
-  text-transform: uppercase;
+  background: #f5f5f2;
+  color: #0b0b0c;
+  font: 600 12px/1.2 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 /* HUD `?debug=1`: те же числа, что снимает e2e. Кегль 12 px (норма продукта),
