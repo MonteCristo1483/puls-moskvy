@@ -29,6 +29,11 @@ import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { Position } from "geojson";
 import { WORKS_PAINT } from "../map/palette";
 import { loadWorks, type WorksData } from "../layers/works-store";
+import {
+  worksPerfFinish,
+  worksPerfMeasure,
+  worksPerfSetMode,
+} from "../layers/works-perf";
 import { metersAt } from "./projection";
 import { LEVELS } from "./terrain";
 
@@ -310,9 +315,11 @@ export function createWorksLayer(options: { width?: number; height?: number } = 
       loadPromise = Promise.resolve();
       return loadPromise;
     }
+    worksPerfSetMode("3d");
     loadPromise = loadWorks()
       .then((data) => {
-        build(data);
+        worksPerfMeasure("buildMs", () => build(data));
+        worksPerfFinish({ features: data?.collection.features.length ?? 0 });
       })
       .catch(() => {
         // Нет файла/битый ответ — слоя нет, сцена не падает (карточка скажет сама).

@@ -10,6 +10,13 @@
 // фичи, а отсутствующее поле помечается в UI как «в источнике не указано».
 // Геометрия для адреса не используется.
 import type { Feature, FeatureCollection, Geometry } from "geojson";
+import {
+  worksPerfBegin,
+  worksPerfEnabled,
+  worksPerfMark,
+  worksPerfMeasure,
+  worksPerfMeasureAsync,
+} from "./works-perf";
 
 /** Файл рядом со страницей: сайт живёт в подпапке Pages `/puls-moskvy/`. */
 export const WORKS_URL = "live/works.geojson";
@@ -158,13 +165,20 @@ let loadPromise: Promise<WorksData | null> | null = null;
 export function loadWorks(): Promise<WorksData | null> {
   if (loadPromise) return loadPromise;
   if (current.status !== "ok") publish({ status: "loading" });
+  // Замер стадий (только `?worksperf=1`): observer подписывается до fetch.
+  worksPerfBegin();
+  const startedAt = worksPerfEnabled() ? performance.now() : 0;
   loadPromise = fetch(WORKS_URL, { cache: "no-cache" })
     .then((response) => {
+      if (startedAt) worksPerfMark("fetchMs", performance.now() - startedAt);
       if (!response.ok) throw new Error(`works.geojson: ${response.status}`);
-      return response.json() as Promise<unknown>;
+      // `jsonParseMs` — чтение тела + JSON.parse (тело качается внутри json()).
+      return worksPerfMeasureAsync("jsonParseMs", () =>
+        response.json() as Promise<unknown>,
+      );
     })
     .then((payload) => {
-      const data = parseWorks(payload);
+      const data = worksPerfMeasure("parseMs", () => parseWorks(payload));
       publish({ status: "ok", data });
       return data;
     })
