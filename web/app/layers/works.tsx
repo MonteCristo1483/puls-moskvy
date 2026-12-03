@@ -14,6 +14,11 @@ import {
   type WorksData,
   type WorkProperties,
 } from "./works-store";
+import {
+  worksPerfFinishWhenSourceLoaded,
+  worksPerfMeasure,
+  worksPerfSetMode,
+} from "./works-perf";
 
 // Слой «Стройки и работы» (S7). Императивная часть по контракту: сам ставит
 // источник и слои на карту, сам снимает их в unmount; карта (map.tsx) о нём
@@ -154,6 +159,10 @@ export const worksLayer: LayerPlugin = {
     let attempts = 0;
     let data: WorksData | null = null;
     let wired = false;
+    let perfWatched = false;
+
+    // Замер: 2D — режим по умолчанию, 3D перезапишет его в `works-layer`.
+    worksPerfSetMode("2d");
 
     const schedule = () => {
       if (cancelled || timer !== null || attempts >= MAX_ATTEMPTS) return;
@@ -202,8 +211,19 @@ export const worksLayer: LayerPlugin = {
         }
         addLayers(map, context.theme);
         if (data) {
+          const loaded = data;
           const source = map.getSource(WORK_SOURCE_ID) as GeoJSONSource | undefined;
-          source?.setData(data.collection as never);
+          worksPerfMeasure("buildMs", () => {
+            source?.setData(loaded.collection as never);
+          });
+          if (!perfWatched) {
+            perfWatched = true;
+            worksPerfFinishWhenSourceLoaded(
+              map,
+              WORK_SOURCE_ID,
+              loaded.collection.features.length,
+            );
+          }
         }
         applyPaint(map, context.theme);
         if (!wired) {
