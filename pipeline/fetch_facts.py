@@ -300,11 +300,15 @@ def collect_features(
     key: str | None = None,
     fetch: Callable[[str], Any] = http_json,
     page_size: int = PAGE_SIZE,
+    log: Callable[[str], None] | None = None,
 ) -> list[dict]:
     """Все объекты набора: портал отдаёт не больше `page_size` за запрос."""
+    say = log or (lambda _message: None)
     collected: list[dict] = []
     skip = 0
+    page = 1
     while True:
+        say(f"набор {dataset_id}: страница {page}, skip {skip}")
         payload = features(dataset_id, key=key, top=page_size, skip=skip, fetch=fetch)
         batch = (payload or {}).get("features") or []
         if not isinstance(batch, list):
@@ -313,6 +317,7 @@ def collect_features(
         skip += len(batch)
         if len(batch) < page_size:
             break
+        page += 1
     if not collected:
         raise FactsError(f"набор {dataset_id}: портал вернул 0 объектов")
     return collected
@@ -386,7 +391,7 @@ def run(
     api_key = require_key(key)
     stamp = utc_now(now)
 
-    raw = collect_features(WORKS_DATASET, key=api_key, fetch=fetch)
+    raw = collect_features(WORKS_DATASET, key=api_key, fetch=fetch, log=say)
     collection, dropped = build_collection(raw)
     rows = len(collection["features"])
     if rows == 0:

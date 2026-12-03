@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -17,6 +19,7 @@ from mosru_api import (  # noqa: E402
     dataset_info,
     datasets,
     features,
+    http_json,
     load_api_key,
     require_key,
     rows,
@@ -31,6 +34,75 @@ class FakeFetch:
     def __call__(self, url: str):
         self.urls.append(url)
         return self.payload
+
+
+# URL как его строит `_url`: query содержит ключ, в лог он попадать не должен.
+URL = "https://apidata.mos.ru/v1/datasets/2855/features?api_key=secret-key&%24top=1000"
+
+
+def fake_response(payload) -> mock.Mock:
+    response = mock.Mock()
+    response.read.return_value = json.dumps(payload).encode("utf-8")
+    response.__enter__ = mock.Mock(return_value=response)
+    response.__exit__ = mock.Mock(return_value=False)
+    return response
+
+
+def http_error(code: int) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(URL, code, "error", {}, None)
+
+
+class TestRetries(unittest.TestCase):
+    def test_timeout_is_retried_then_succeeds(self):
+        """Две попытки падают таймаутом — третья отдаёт данные."""
+        payload = {"features": [{"type": "Feature"}]}
+        failures = [urllib.error.URLError("timed out"), TimeoutError("timed out")]
+        logs: list[str] = []
+        pauses: list[float] = []
+        with mock.patch(
+            "mosru_api.urllib.request.urlopen",
+            side_effect=failures + [fake_response(payload)],
+        ) as urlopen:
+            result = http_json(URL, log=logs.append, sleep=pauses.append)
+        self.assertEqual(result, payload)
+        self.assertEqual(urlopen.call_count, 3)
+        self.assertEqual(pauses, [2.0, 6.0])
+        self.assertEqual(len(logs), 2)
+        self.assertIn("попытка 1/3", logs[0])
+        self.assertIn("попытка 2/3", logs[1])
+        for line in logs:
+            self.assertNotIn("secret-key", line)
+
+    def test_transient_http_status_is_retried(self):
+        for code in (429, 500, 503):
+            with self.subTest(code=code):
+                payload = {"Count": 1}
+                pauses: list[float] = []
+                with mock.patch(
+                    "mosru_api.urllib.request.urlopen",
+                    side_effect=[http_error(code), fake_response(payload)],
+                ) as urlopen:
+                    result = http_json(URL, sleep=pauses.append)
+                self.assertEqual(result, payload)
+                self.assertEqual(urlopen.call_count, 2)
+                self.assertEqual(pauses, [2.0])
+
+    def test_auth_errors_are_not_retried(self):
+        """401/403/404 — не транзиентные: ровно один вызов, прежний текст."""
+        for code in (401, 403, 404):
+            with self.subTest(code=code):
+                pauses: list[float] = []
+                with mock.patch(
+                    "mosru_api.urllib.request.urlopen",
+                    side_effect=http_error(code),
+                ) as urlopen:
+                    with self.assertRaises(MosRuError) as ctx:
+                        http_json(URL, sleep=pauses.append)
+                self.assertEqual(urlopen.call_count, 1)
+                self.assertEqual(pauses, [])
+                self.assertIn(f"HTTP {code}", str(ctx.exception))
+                if code == 401:
+                    self.assertIn("HTTP 401 (проверьте ключ)", str(ctx.exception))
 
 
 class TestApiKey(unittest.TestCase):
