@@ -214,9 +214,9 @@ test.describe("v2 · бренд-плашка и панель телеметри�
     expect(geo.overMap, "панель поверх карты").toBe(true);
     expect(panelBox.right, "панель не перекрывает поиск").toBeLessThanOrEqual(geo.search?.x ?? 0);
 
-    // Температура 36 px тем же Stencil, что табло.
+    // Температура 32 px тем же Stencil, что табло.
     expect(geo.temp?.width ?? 0, "температура в кадре").toBeGreaterThan(0);
-    expect(geo.tempCss?.fontSize, "кегль температуры 36").toBe("36px");
+    expect(geo.tempCss?.fontSize, "кегль температуры 32").toBe("32px");
     expect(geo.tempCss?.fontFamily, "шрифт температуры — USSR Stencil").toContain("USSR Stencil");
 
     // Компактный 2D/3D: контейнер 72×44 (тач ≥44), трек 72×34, кегль 12.

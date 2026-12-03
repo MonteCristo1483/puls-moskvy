@@ -384,10 +384,10 @@ export function testPlateMask(material: THREE.Material): void {
  * видна щель на толщину плиты. Размер — с запасом на контур города 73×90 км:
  * при 60 км бумага кончалась раньше южной кромки плиты.
  */
-export function createGround(): THREE.Mesh {
+export function createGround(land: string = TOKENS.land): THREE.Mesh {
   const geometry = new THREE.PlaneGeometry(240_000, 240_000, 1, 1);
   geometry.rotateX(-Math.PI / 2);
-  const mesh = new THREE.Mesh(geometry, createAreaMaterial(TOKENS.land));
+  const mesh = new THREE.Mesh(geometry, createAreaMaterial(land));
   mesh.name = "ground";
   mesh.receiveShadow = true;
   mesh.renderOrder = 0;
@@ -516,13 +516,13 @@ export type PlateHandle = {
   dispose: () => void;
 };
 
-export function createPlate(): PlateHandle {
+export function createPlate(land: string = TOKENS.land): PlateHandle {
   const group = new THREE.Group();
   group.name = "plate";
 
   /* верх: земля на уровне плиты — триангуляция контура (кольца) */
   const topGeometry = new THREE.BufferGeometry();
-  const topMaterial = createAreaMaterial(TOKENS.land);
+  const topMaterial = createAreaMaterial(land);
   // Верх плиты — источник контурной маски для заливок и дорог (см. выше).
   writePlateMask(topMaterial);
   const top = new THREE.Mesh(topGeometry, topMaterial);

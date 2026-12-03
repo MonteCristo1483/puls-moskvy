@@ -109,7 +109,7 @@ body:has(.v2map) {
   color: var(--v2-ink);
   border: 1px solid var(--v2-ink);
   border-radius: 0;
-  font: 400 20px/1 var(--v2-mono);
+  font: 400 16px/1 var(--v2-mono);
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
@@ -170,7 +170,7 @@ body:has(.v2map) {
 }
 
 .v2map-tag__title {
-  font: 700 13px/1.1 var(--v2-display);
+  font: 700 12px/1.1 var(--v2-display);
   white-space: nowrap;
 }
 

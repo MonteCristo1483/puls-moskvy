@@ -26,7 +26,7 @@ import type { Theme } from "../../theme";
 import { mountMap } from "../../map/engine";
 import type { BuildingRoutes, FlatRoutes, IsoGeometry } from "../../map/tiles";
 import { readCamera } from "./camera-v2";
-import { V2_MAP_LIGHT, readFacadeTone, v2Palette } from "./palette-v2";
+import { V2_MAP_LIGHT, readFacadeTone, readPaletteVariant, v2Palette } from "./palette-v2";
 import type { V2Tone } from "./palette-v2";
 import { sceneToneAt } from "./scene-tone";
 import type { SceneTone } from "./scene-tone";
@@ -662,6 +662,9 @@ export function useV2Session(): V2Session {
     }
 
     const tone = readFacadeTone(search);
+    // P3.7: превью палитры `?palette=mono|roles|clair|clair2`; без параметра —
+    // текущий вид.
+    const paletteVariant = readPaletteVariant(search);
     const windows = readWindowsMode(search);
     // P3.5b: ракурс кадра — FOV и наклон. Дефолт из `camera-v2.ts`,
     // `?fov=&pitch=` позволяют сравнить пары без пересборки сайта.
@@ -675,10 +678,10 @@ export function useV2Session(): V2Session {
         // светотени, объём сразу полной высотой (z12,5), кислая крыша цели.
         // Движок без этих полей работает ровно как в v1.
         // P3.6: палитра выбирается тоном из `?tone=soft|hard`.
-        palette: v2Palette(tone),
+        palette: v2Palette(tone, paletteVariant),
         buildingGrowth: false,
         light: V2_MAP_LIGHT,
-        selectedRoofColor: v2Palette(tone).selectedRoof,
+        selectedRoofColor: v2Palette(tone, paletteVariant).selectedRoof,
         // P3.3: чернильные контуры домов, плоские стройки, выключенные
         // маршруты/изохроны и бумажные прямоугольные плашки POI.
         // P3.6: `?windows=off` не создаёт слой `buildings-facade`.
