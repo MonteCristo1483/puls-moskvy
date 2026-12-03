@@ -13,14 +13,24 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from typing import Callable
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE = "https://apidata.mos.ru/v1"
 PAGE = 1000  # ограничение портала на одну страницу
+
+# Транзиентные сбои портала (run 47050540516: одна медленная страница из пяти
+# валила весь прогон). Ретраим только их: таймаут/сеть, 429 и 5xx. Ответы
+# 401/403/404 не ретраятся — это ключ или адрес, повтор ничего не изменит.
+ATTEMPTS = 3
+TIMEOUT = 45.0  # секунд на одну попытку (было 30)
+RETRY_DELAYS = (2.0, 6.0)  # паузы перед 2-й и 3-й попыткой, всего 8 с
 
 
 class MosRuError(RuntimeError):
@@ -54,22 +64,52 @@ def require_key(key: str | None = None) -> str:
     return value
 
 
-def http_json(url: str, timeout: float = 30.0):
-    request = urllib.request.Request(
-        url, headers={"User-Agent": "puls-moskvy/1.0"}
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        hint = " (проверьте ключ)" if exc.code == 401 else ""
-        raise MosRuError(
-            f"HTTP {exc.code}{hint}: {url.split('?', 1)[0]}"
-        ) from exc
-    except urllib.error.URLError as exc:
-        raise MosRuError(f"сеть недоступна: {exc.reason}") from exc
-    except json.JSONDecodeError as exc:
-        raise MosRuError(f"ответ не JSON: {exc}") from exc
+def _is_transient_status(code: int) -> bool:
+    return code == 429 or 500 <= code < 600
+
+
+def http_json(
+    url: str,
+    timeout: float = TIMEOUT,
+    *,
+    attempts: int = ATTEMPTS,
+    delays: tuple[float, ...] = RETRY_DELAYS,
+    log: Callable[[str], None] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+):
+    """JSON с портала; транзиентные сбои повторяются (см. ATTEMPTS)."""
+    target = url.split("?", 1)[0]  # без query: api_key не должен попасть в лог
+    say = log or (lambda message: print(message, file=sys.stderr))
+    for attempt in range(1, attempts + 1):
+        request = urllib.request.Request(
+            url, headers={"User-Agent": "puls-moskvy/1.0"}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if not _is_transient_status(exc.code):
+                hint = " (проверьте ключ)" if exc.code == 401 else ""
+                raise MosRuError(
+                    f"HTTP {exc.code}{hint}: {target}"
+                ) from exc
+            if attempt >= attempts:
+                raise MosRuError(f"HTTP {exc.code}: {target}") from exc
+            reason = f"HTTP {exc.code}"
+        except (urllib.error.URLError, TimeoutError) as exc:
+            detail = getattr(exc, "reason", exc)
+            if attempt >= attempts:
+                raise MosRuError(f"сеть недоступна: {detail}") from exc
+            reason = f"сеть недоступна: {detail}"
+        except json.JSONDecodeError as exc:
+            raise MosRuError(f"ответ не JSON: {exc}") from exc
+        delay = delays[min(attempt - 1, len(delays) - 1)]
+        say(
+            f"попытка {attempt}/{attempts}: {reason}, "
+            f"повтор через {delay:g} с — {target}"
+        )
+        sleep(delay)
+
 
 
 def _url(path: str, key: str, params: dict | None = None) -> str:

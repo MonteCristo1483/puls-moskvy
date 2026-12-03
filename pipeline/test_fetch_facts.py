@@ -365,6 +365,22 @@ class TestFetching(unittest.TestCase):
         with self.assertRaises(ff.FactsError):
             ff.collect_features(2855, key="k", fetch=fake)
 
+    def test_paging_logs_page_numbers(self):
+        items = [
+            raw_feature(
+                f"21{index:06d}",
+                global_id=2000 + index,
+                coordinates=[[[37.6 + index / 1000, 55.7]]],
+            )
+            for index in range(15)
+        ]
+        fake = FakeMosRu(items)
+        logs: list[str] = []
+        ff.collect_features(2855, key="k", fetch=fake, page_size=10, log=logs.append)
+        self.assertEqual(len(logs), 2)
+        self.assertIn("страница 1", logs[0])
+        self.assertIn("страница 2", logs[1])
+
 
 if __name__ == "__main__":
     unittest.main()
