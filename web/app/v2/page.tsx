@@ -31,7 +31,7 @@ const TOKENS = {
   muted: "#8F8F91",
   acid: "#BFE21A",
   signal: "#F2671B",
-  danger: "#E21E28",
+  danger: "#E0222A",
   mark: "#C81E5F",
   steel: "#20568A",
   teal: "#194751",
@@ -100,7 +100,7 @@ const ICONS: { name: V2IconKey; field: V2Field; label: string }[] = [
   { name: "park", field: "paper", label: "ПАРК" },
   { name: "shop", field: "ink", label: "МАГАЗИН" },
   { name: "subway_entrance", field: "steel", label: "МЕТРО" },
-  { name: "works", field: "danger", label: "СТРОЙКИ" },
+  { name: "works", field: "works", label: "РАБОТЫ" },
   { name: "redzones", field: "danger", label: "КРАСНЫЕ ЗОНЫ" },
   { name: "routes", field: "paper", label: "МАРШРУТЫ" },
 ];

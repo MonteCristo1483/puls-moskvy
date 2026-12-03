@@ -1,16 +1,8 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
+import { setShadows, toggleShadows } from "./layer-chips";
 
 // S3: слой «Тени и пыль» в панели слоёв. Тест не зависит от WebGL/данных:
 // плашка появляется сразу после включения чипа, а время берём из `?t=`.
-const toggleShadows = (page: Page) =>
-  page.evaluate(() => {
-    const label = [...document.querySelectorAll("label")].find((el) =>
-      el.textContent?.includes("Тени и пыль"),
-    );
-    const input = label?.querySelector("input");
-    if (!input) throw new Error("чип «Тени и пыль» не найден");
-    input.click();
-  });
 
 test("Тени: чип выключен по умолчанию, включает плашку времени", async ({ page }) => {
   await page.goto("./?t=14:00");
@@ -28,7 +20,7 @@ test("Тени: чип выключен по умолчанию, включае�
   await expect(pill).toContainText("Тени на 14:00");
   await expect(pill).toHaveAttribute("data-shadows-time", "14:00");
 
-  await toggleShadows(page);
+  await setShadows(page, false);
   await expect(chip).not.toBeChecked();
   await expect(pill).toHaveCount(0);
 });

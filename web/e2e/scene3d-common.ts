@@ -68,17 +68,7 @@ export type Scene3dSelectWin = {
 
 /** Ждём сцену и полный поток тайлов: дальше кадр спокойный. */
 export async function waitForScene(page: Page): Promise<void> {
-  await page.waitForFunction(
-    () => {
-      const scene = (window as unknown as Scene3dWin).__v2Scene3d;
-      return Boolean(scene && (scene.ready || scene.error));
-    },
-    { timeout: 90_000 },
-  );
-  const error = await page.evaluate(
-    () => (window as unknown as Scene3dWin).__v2Scene3d?.error ?? null,
-  );
-  expect(error, "сцена не поднялась").toBeNull();
+  await waitForSceneReady(page);
   await page.evaluate(
     () => (window as unknown as Scene3dWin).__v2Scene3d?.waitForStream(120_000),
   );
@@ -91,6 +81,25 @@ export async function waitForScene(page: Page): Promise<void> {
     },
     { timeout: 60_000 },
   );
+}
+
+/**
+ * Дождаться только ручки сцены (`ready`/`error`), без потока тайлов. Нужен
+ * проверкам контракта (`layers`, `setLayers`) и deep link: им важна сцена,
+ * а не загруженный кадр, и лишние 15–20 с ожидания тайлов не нужны.
+ */
+export async function waitForSceneReady(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => {
+      const scene = (window as unknown as Scene3dWin).__v2Scene3d;
+      return Boolean(scene && (scene.ready || scene.error));
+    },
+    { timeout: 90_000 },
+  );
+  const error = await page.evaluate(
+    () => (window as unknown as Scene3dWin).__v2Scene3d?.error ?? null,
+  );
+  expect(error, "сцена не поднялась").toBeNull();
 }
 
 /** MapLibre в 3D-режиме не создаётся вовсе. */

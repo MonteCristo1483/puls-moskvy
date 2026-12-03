@@ -52,7 +52,8 @@ export function createBasemapArchive(): PMTiles {
 
 type Group = { outer: XY[]; holes: XY[][]; box: [number, number, number, number] };
 
-const ringArea2 = (pts: XY[]): number => {
+/** Удвоенная площадь кольца (знак — обход). Нужна и красным зонам (redzones-layer). */
+export const ringArea2 = (pts: XY[]): number => {
   let a = 0;
   for (let i = 0; i < pts.length; i++) {
     const [x0, y0] = pts[i];
@@ -62,7 +63,7 @@ const ringArea2 = (pts: XY[]): number => {
   return a;
 };
 
-const bboxOf = (pts: XY[]): [number, number, number, number] => {
+export const bboxOf = (pts: XY[]): [number, number, number, number] => {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -90,7 +91,7 @@ const pointInRing = (x: number, y: number, pts: XY[]): boolean => {
 };
 
 /** Кольца одного полигона → оболочка + дырки (та же логика, что у домов). */
-function groupRings(rings: XY[][]): Group[] {
+export function groupRings(rings: XY[][]): Group[] {
   if (rings.length === 1) return [{ outer: rings[0], holes: [], box: bboxOf(rings[0]) }];
   const items = rings
     .map((pts) => ({ pts, area: Math.abs(ringArea2(pts)), box: bboxOf(pts) }))
@@ -120,7 +121,7 @@ function toArea(ring: XY[], z: number, tx: number, ty: number, extent: number): 
 }
 
 /** Копия фичи, целиком ушедшая в буфер тайла, — её дорисует сосед. */
-const isBufferCopy = (box: [number, number, number, number], extent: number): boolean => {
+export const isBufferCopy = (box: [number, number, number, number], extent: number): boolean => {
   const [minX, minY, maxX, maxY] = box;
   return maxX <= 0 || minX >= extent || maxY <= 0 || minY >= extent;
 };

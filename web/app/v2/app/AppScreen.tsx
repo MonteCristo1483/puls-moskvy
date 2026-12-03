@@ -14,10 +14,10 @@
 import BuildingCardV2 from "./building-card-v2";
 import LayerHostV2 from "./LayerHostV2";
 import LayersV2 from "./layers-v2";
-import { V2_PALETTE, V2_TONES } from "./palette-v2";
+import { V2_PALETTE, V2_WORKS } from "./palette-v2";
 import { usePerfFlag } from "./perf-hud-v2";
 import SearchV2 from "./search-v2";
-import { useFacadeTone, useV2Session } from "./session";
+import { useV2Session } from "./session";
 import { useSkyMode } from "./sky-v2";
 import TelemetryV2 from "./telemetry-v2";
 import TimelineV2 from "./timeline-v2";
@@ -28,18 +28,17 @@ const VARIANTS = ["a", "b", "c"] as const;
 type ChromeVariant = (typeof VARIANTS)[number];
 
 /** Легенда — те же HEX, что в палитре карты (не «похожие на глаз»). */
-const legendRows = (wallHex: string) => [
-  { key: "home", label: "ДОМА", hex: wallHex },
-  { key: "water", label: "ВОДА", hex: V2_PALETTE.water },
-  { key: "green", label: "ЗЕЛЕНЬ", hex: V2_PALETTE.park },
-  { key: "works", label: "СТРОЙКИ", hex: V2_PALETTE.redzone },
+// Вариант B: только две строки. ДОМА/ВОДА/ЗЕЛЕНЬ убраны решением владельца,
+// легенда на экране пока скрыта (`display:none`, app.css).
+const legendRows = [
+  // Красный — только красные зоны; работы красятся янтарём слоя работ.
+  // Раньше здесь стояла одна строка «СТРОЙКИ» красным: имя было ложным.
+  { key: "redzones", label: "КРАСНЫЕ ЗОНЫ", hex: V2_PALETTE.redzone },
+  { key: "works", label: "РАБОТЫ", hex: V2_WORKS },
 ];
 
 export default function AppScreen() {
   const session = useV2Session();
-  // P3.4: тон «стена/крыша» из `?tone=soft|hard` — тем же тоном красим
-  // плашку «ДОМА» в легенде, чтобы HEX на экране не врал.
-  const tone = useFacadeTone();
   // P3.6b: погода оверлеем — `?sky=off|auto|clear|rain|snow|fog`; по умолчанию
   // `off`, то есть кадр не меняется ни на пиксель.
   const sky = useSkyMode();
@@ -73,7 +72,7 @@ export default function AppScreen() {
           <aside className="v2app-legend" data-v2-legend="1" aria-label="Легенда карты">
             <h2 className="v2app-legend__title">ГДЕ ЧТО</h2>
             <ul className="v2app-legend__list">
-              {legendRows(V2_TONES[tone].wall).map((item) => (
+              {legendRows.map((item) => (
                 <li className="v2app-legend__row" key={item.key}>
                   <span
                     className="v2app-legend__swatch"

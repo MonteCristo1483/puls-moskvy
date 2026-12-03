@@ -378,6 +378,14 @@ body:has(.v2-root) {
   border-color: var(--v2-danger);
 }
 
+/* Работы — янтарь #B45309 (канон слоя работ): красный занят красными зонами.
+   Силуэт бумагой на янтаре — 4,44:1, заливка к бумаге плиты — 3,92:1. */
+.v2-ico--works .v2-ico__plate {
+  background: var(--v2-works);
+  color: var(--v2-paper);
+  border-color: var(--v2-works);
+}
+
 .v2-ico--paper .v2-ico__plate {
   background: var(--v2-paper);
   color: var(--v2-ink);
