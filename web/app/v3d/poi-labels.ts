@@ -8,6 +8,8 @@
  * обзоре города плашек нет.
  *
  * Отбор кадра (жадный, детерминированный):
+ *   · подпись — `name` из тайла, а если имени нет — тип словом (`KIND`, те же
+ *     слова, что у 2D-слоя POI);
  *   · приоритет типа: метро, школа, сад, парк; магазин и электричка — только
  *     при высоте камеры ниже `NEAR_HEIGHT_M` (два уровня плотности);
  *   · сортировка по приоритету, затем по расстоянию до центра экрана;
@@ -83,7 +85,7 @@ const allowedType = (type: string, near: boolean): boolean => {
 
 export type PoiFeature = { type: string; name: string; x: number; z: number };
 
-/** Разбор одного тайла: только точки с именем и известным типом. */
+/** Разбор одного тайла: точки известного типа (имя не обязательно). */
 export function parsePoiTile(
   data: ArrayBuffer,
   z: number,
@@ -100,8 +102,8 @@ export function parsePoiTile(
     if (feature.type !== 1) continue;
     const type = String(feature.properties?.type ?? "");
     if (!(type in PRIORITY)) continue;
+    // Имя есть только у части POI (школы): без него подпись берётся из типа.
     const name = String(feature.properties?.name ?? "").trim();
-    if (!name) continue;
     const point = feature.loadGeometry()[0]?.[0];
     if (!point) continue;
     const [x, zz] = tilePointToMeters(z, tx, ty, extent, point.x, point.y);
@@ -290,10 +292,16 @@ export function createPoiLabels(options: { variant: PlateVariant }): PoiLabels {
     placed = [];
     for (const candidate of candidates) {
       if (placed.length >= MAX_PLATES) break;
+      const kind = KIND[candidate.feature.type] ?? "";
+      // Подпись: имя из данных, а если его нет — тип словом (тот же словарь, что
+      // в 2D). Пустую строку не рисуем.
+      const label = candidate.feature.name || kind;
+      if (!label) continue;
       const handle = pool[placed.length];
       handle.glyph.textContent = GLYPH[candidate.feature.type] ?? "•";
-      handle.name.textContent = candidate.feature.name;
-      handle.kind.textContent = KIND[candidate.feature.type] ?? "";
+      handle.name.textContent = label;
+      // У именованного POI тип — вторая строка вида «c»; без имени он уже в подписи.
+      handle.kind.textContent = candidate.feature.name ? kind : "";
       handle.root.hidden = false;
       const w = handle.plate.offsetWidth;
       const h = handle.plate.offsetHeight;
