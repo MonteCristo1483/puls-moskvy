@@ -261,12 +261,12 @@ export function readWindowsMode(search: string): V2WindowsMode {
 }
 
 /**
- * `?plates` — флаг показа POI-плашек в 3D (вид один, без буквенных вариантов).
- * Значения `0`/`off` выключают. Без флага слоя нет, утверждённый кадр не меняется.
+ * POI-плашки в 3D включены по умолчанию (вид один, без буквенных вариантов).
+ * `?plates=0` или `?plates=off` выключают слой.
  */
 export function readPlatesParam(search: string): boolean {
   const raw = new URLSearchParams(search).get("plates");
-  return raw !== null && raw !== "0" && raw !== "off";
+  return raw !== "0" && raw !== "off";
 }
 
 /**
@@ -544,7 +544,7 @@ export function useV2Session(): V2Session {
             look: readLookParam(search) ?? undefined,
             // ?windows=off — плоские стены: тот же флаг, что у 2D-слоя окон.
             windows: readWindowsMode(search),
-            // ?plates — флаг показа POI-плашек (без флага слоя нет).
+            // POI-плашки включены по умолчанию; ?plates=0 выключает.
             plates: readPlatesParam(search),
             // Кадр продукта — не плоский план: высота 760 м даёт объём и окна
             // (тот же ракурс, что в p2b-phone: Матросская Тишина и квартал).

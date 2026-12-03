@@ -454,8 +454,8 @@ export type Scene3dOptions = {
   /** Выноски (чёрные плашки с линиями). По умолчанию есть. */
   labels?: boolean;
   /**
-   * `?plates` — флаг показа POI-плашек (вид один, без буквенных вариантов).
-   * Без флага слоя нет: утверждённый кадр не меняется ни на пиксель.
+   * `?plates=0` выключает POI-плашки (вид один, без буквенных вариантов).
+   * По умолчанию слой включён.
    */
   plates?: boolean;
   /** Подсветка выбранного дома: outline (дефолт) | fill | marker. */
@@ -683,7 +683,7 @@ export async function mountScene3d(
   const onStatus = options.onStatus;
   const debugMode = options.debug === true;
   const showLabels = options.labels !== false;
-  /** `?plates`: слой POI-плашек. Без флага его нет вовсе. */
+  /** `?plates=0`: слой POI-плашек выключен; по умолчанию включён. */
   const showPlates = showLabels && options.plates === true;
   /** Вариант подсветки выбора; чужие значения — дефолтный контур. */
   const selectionMode: Scene3dSelectionMode =

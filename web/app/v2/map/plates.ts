@@ -83,14 +83,14 @@ function drawGlyph(
 function poiPlate(icon: V2IconKey): ImageData {
   const { canvas, ctx } = makeCanvas(PLATE.poi);
   drawPlate(ctx, canvas.width, canvas.height, C.paper);
-  // Глиф 18 CSS px в плашке 22: линейные знаки (обводка, не силуэт) требуют
-  // того же поля 1 px, что и канон 3D-плашки; заливка съела бы окна и рёбра.
+  // Глиф 13 CSS px в плашке 22: знак читается, но остаётся воздух до рамки.
+  // Пути линейные (обводка, не силуэт) — заливка съела бы окна и рёбра.
   drawGlyph(
     ctx,
     V2_ICON_PATHS[icon],
     canvas.width / 2,
     canvas.height / 2,
-    Math.round(18 * RATIO),
+    Math.round(13 * RATIO),
     C.ink,
     true,
   );
