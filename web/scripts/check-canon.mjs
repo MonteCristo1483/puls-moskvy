@@ -13,7 +13,11 @@ const mirrorPath = join(repoRoot, "docs", "design", "CANON.md");
 // Оригинал есть только на машине владельца; на CI его нет — проверка молча пропускается.
 const originalPath = "C:\\Users\\starg\\design-kit\\work\\pulse\\CANON.md";
 
-const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("hex");
+// Хеш снят с LF-версии файла (так он лежит в git). На Windows с
+// core.autocrlf=true рабочий файл получает CRLF — поэтому перед хешем
+// переводы строк приводим к LF, иначе гейт ложно падал бы после клона.
+const toLF = (text) => text.replace(/\r\n/g, "\n");
+const sha256 = (text) => createHash("sha256").update(toLF(text), "utf8").digest("hex");
 
 function fail(message) {
   console.error(message);
