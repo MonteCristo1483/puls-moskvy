@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import { moscowInstantAt, sunPosition } from "../app/solar";
+import { toggleShadows } from "./layer-chips";
 
 // S4: таймлайн «Сейчас / Было / Будет» и состояние в URL (`?t=HH:MM`).
 //
@@ -67,16 +68,6 @@ async function mockWeather(page: Page) {
     }),
   );
 }
-
-const toggleShadows = (page: Page) =>
-  page.evaluate(() => {
-    const label = [...document.querySelectorAll("label")].find((el) =>
-      el.textContent?.includes("Тени и пыль"),
-    );
-    const input = label?.querySelector("input");
-    if (!input) throw new Error("чип «Тени и пыль» не найден");
-    input.click();
-  });
 
 /** Московские минуты от полуночи — по часам браузера, а не тестовой машины. */
 function browserMoscowMinutes(page: Page) {

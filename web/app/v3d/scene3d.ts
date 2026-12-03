@@ -22,6 +22,7 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import type { PMTiles } from "pmtiles";
+import type { Visibility } from "../layers-panel";
 import {
   MIN_TILE_ZOOM,
   ORIGIN,
@@ -100,6 +101,8 @@ import {
   type TreeInstance,
   type TreeLod,
 } from "./trees";
+import { createWorksLayer, type WorksLayer } from "./works-layer";
+import { createRedzonesLayer, type RedzonesLayer } from "./redzones-layer";
 import { moscowInstantAt, sunPosition } from "../solar";
 import "./scene3d.css";
 
@@ -296,6 +299,11 @@ export type Scene3dStats = {
   /** Дорог (лент) в загруженных тайлах и их байты. */
   roads: number;
   roadMB: number;
+  /** Работ (набор 2855) реально видно в сцене; точек работ — дисков. */
+  works: number;
+  worksPoints: number;
+  /** Красных зон (redzones) реально в сцене — фич в загруженных тайлах. */
+  redzones: number;
   /** Толщина торца плиты и её экранный размер, м / CSS px. */
   plateM: number;
   platePx: number;
@@ -336,6 +344,8 @@ export type MeasureResult = {
   treeSegments: number;
   roads: number;
   roadMB: number;
+  /** Красных зон в сцене (см. Scene3dStats.redzones). */
+  redzones: number;
   plateM: number;
   platePx: number;
   hazardPx: number;
@@ -500,6 +510,13 @@ export type Scene3dHandle = {
   focusBuilding: (id: number, coords: [number, number]) => Promise<Scene3dPick | null>;
   /** Подсветка выбранного дома; null — погасить (карточка закрыта). */
   selectBuilding: (id: number | null) => void;
+  /**
+   * Видимость слоёв v2 (чипы панели). Сцена хранит состояние сама; работы и
+   * красные зоны подчиняются ему через applyLayerVisibility без пересборки.
+   */
+  setLayers: (next: Visibility) => void;
+  /** Текущая видимость слоёв — для e2e и повторного применения. */
+  layers: () => Visibility;
   selection: () => Scene3dSelection;
   tileTimings: () => TileTimings;
   destroy: () => void;
@@ -510,6 +527,10 @@ export type Scene3dHandle = {
     lod: LodUniforms;
     /** Отчёт «контур против кадра»: дома и заливки (для скриптов приёмки). */
     contour: () => Scene3dContourReport;
+    /** Слой работ: замер `ready`/`counts` и ручная проверка LOD. */
+    works: WorksLayer;
+    /** Красные зоны: та же ручка для проверок загрузки/LOD. */
+    redzones: RedzonesLayer;
   };
 };
 
@@ -742,6 +763,20 @@ export async function mountScene3d(
    */
   const treeLayer = new TreeLayer();
   scene.add(treeLayer.group);
+  /**
+   * Работы (набор 2855): группа создаётся сразу (это дёшево), данные грузит
+   * `setLayers({works:true})` — первый чип, а не старт страницы. Хук видимости
+   * ниже наполняется этим же слоем; красные зоны — следующий пакет.
+   */
+  const worksLayer = createWorksLayer();
+  scene.add(worksLayer.group);
+  /**
+   * Красные зоны: тот же архивный паттерн, что у basemap, но свои z/x/y-тайлы
+   * из `overlays.pmtiles`. Тайлы запрашивает конвейер basemap (startBaseFetch),
+   * выгрузка — в removeTile; группа создаётся сразу и пуста, пока LOD не пустит.
+   */
+  const redzonesLayer = createRedzonesLayer();
+  scene.add(redzonesLayer.group);
   /** LOD деревьев текущего кадра; точное значение ставит updateLod() до 1-го кадра. */
   let treeLod: TreeLod = treeLodFor(2200, 720);
   /** Набор деревьев изменился — переписать инстансы перед отрисовкой. */
@@ -1065,6 +1100,7 @@ export async function mountScene3d(
     entry.geometry?.outline.dispose();
     entry.greenAreas = null;
     entry.trees = null;
+    redzonesLayer.drop(entry.key);
     tiles.delete(entry.key);
     evicted++;
     treeDirty = true;
@@ -1075,6 +1111,9 @@ export async function mountScene3d(
   const startBaseFetch = (entry: TileEntry) => {
     entry.baseState = "fetch";
     baseRequests++;
+    // Красные зоны — тот же z/x/y, отдельный архив. Запрос не ждёт basemap и
+    // не задерживает первый кадр: слой сам проверит чип/LOD в `request`.
+    redzonesLayer.request(entry.key, entry.z, entry.x, entry.y);
     basemapArchive
       .getZxy(entry.z, entry.x, entry.y)
       .then((raw) => {
@@ -1150,6 +1189,24 @@ export async function mountScene3d(
         console.warn("[city] basemap-тайл не загружен", entry.key, error);
         if (tiles.get(entry.key) === entry) entry.baseState = "ready";
       });
+  };
+
+  /**
+   * Красные зоны: при включении чипа/LOD после того, как тайлы уже в сцене,
+   * догружаем недостающие. `request` идемпотентен, поэтому проход дешёвый и
+   * идёт только на смене состояния (не в каждом кадре).
+   */
+  const ensureRedzones = (): void => {
+    if (!redzonesLayer.wants()) return;
+    for (const entry of tiles.values()) {
+      redzonesLayer.request(entry.key, entry.z, entry.x, entry.y);
+    }
+  };
+  let redzonesWanted = false;
+  const syncRedzones = (): void => {
+    const wants = redzonesLayer.wants();
+    if (wants && !redzonesWanted) ensureRedzones();
+    redzonesWanted = wants;
   };
 
   /** `?color=a|b|c` — палитра домов (§1); null — утверждённый кадр без правок. */
@@ -1609,6 +1666,12 @@ export async function mountScene3d(
     treeLod = nextTreeLod;
     if (treeLayer.setLod(nextTreeLod) || levelChanged || visibilityChanged) treeDirty = true;
     treeLayer.setShadow(shadowOn);
+    // Работы: LOD по ширине кадра (правило и числа — в works-layer.ts).
+    const frameSpan = spanM();
+    worksLayer.setLod(frameSpan);
+    // Красные зоны: LOD по фактическому zoom тайлов (z13–z14), не по spanM.
+    redzonesLayer.setTileZoom(tileZoom);
+    syncRedzones();
   };
 
   /* ---------------------------------------------------------------- метрики */
@@ -1717,6 +1780,9 @@ export async function mountScene3d(
       treeSegments: trees.segments,
       roads,
       roadMB: round(roadBytes / 1024 / 1024, 2),
+      works: worksLayer.stats().works,
+      worksPoints: worksLayer.stats().worksPoints,
+      redzones: redzonesLayer.stats().redzones,
       plateM: round(plate.thickness(), 1),
       platePx: round(metrics.plate, 2),
       hazardPx: round(metrics.hazard, 2),
@@ -2186,6 +2252,9 @@ export async function mountScene3d(
     pump(PUMP_BUDGET);
     // Деревья: дешёвый выход, когда ничего не изменилось (набор тайлов и LOD).
     updateTrees();
+    // Красные зоны: пересборка общей геометрии — только когда набор тайлов
+    // изменился (флаг dirty), в кадре это no-op.
+    redzonesLayer.update();
     // Дом мог приехать позже выбора (deep link/поиск ждут его явно, тап — нет).
     if (selectedId !== null && !selectionRoot) renderSelection();
     updateLabels();
@@ -2233,6 +2302,7 @@ export async function mountScene3d(
             treeSegments: current.treeSegments,
             roads: current.roads,
             roadMB: current.roadMB,
+            redzones: current.redzones,
             plateM: current.plateM,
             platePx: current.platePx,
             hazardPx: current.hazardPx,
@@ -2564,6 +2634,8 @@ export async function mountScene3d(
     selectionLineMaterial.resolution.set(width, height);
     plate.setResolution(width, height);
     treeLayer.setResolution(width, height);
+    worksLayer.setResolution(width, height);
+    redzonesLayer.setResolution(width, height);
     applyCamera();
     plate.update(plateRings, plateThicknessFor(view.height, plateSpan));
     ground.position.y = paperLevelFor(plate.thickness());
@@ -2599,6 +2671,34 @@ export async function mountScene3d(
   observer.observe(host);
 
   const stats = snapshot();
+
+  /**
+   * Видимость слоёв v2 в сцене. Дефолт — зеркало `V2_DEFAULT_VISIBILITY`
+   * (session.ts): до первого `setLayers` ручка не врёт про выключенные слои.
+   * Сами слои работ/зон ещё не нарисованы — это пакеты 2–3.
+   */
+  let layerVisibility: Visibility = {
+    weather: true,
+    shadows: false,
+    works: false,
+    routes: false,
+    schools: true,
+    kindergartens: true,
+    parks: true,
+    metro: true,
+    shops: false,
+    redzones: true,
+  };
+  /**
+   * Хук применения видимости к сцене. Работы — группа `worksLayer`, зоны —
+   * `redzonesLayer`: при выключении только `visible=false`, геометрия не
+   * пересоздаётся; при включении после простоя недостающие тайлы догружаются.
+   */
+  const applyLayerVisibility = (next: Visibility): void => {
+    worksLayer.setVisible(next.works);
+    redzonesLayer.setVisible(next.redzones);
+    syncRedzones();
+  };
 
   const handle: Scene3dHandle = {
     stats,
@@ -2658,6 +2758,11 @@ export async function mountScene3d(
     building: buildingById,
     focusBuilding,
     selectBuilding: setSelection,
+    setLayers: (next) => {
+      layerVisibility = { ...next };
+      applyLayerVisibility(layerVisibility);
+    },
+    layers: () => ({ ...layerVisibility }),
     selection: () => ({ id: selectedId, mode: selectionMode }),
     tileTimings: () => ({
       built,
@@ -2692,6 +2797,8 @@ export async function mountScene3d(
       (ground.material as THREE.Material).dispose();
       plate.dispose();
       treeLayer.dispose();
+      worksLayer.dispose();
+      redzonesLayer.dispose();
       greenMaterial.dispose();
       waterMaterial.dispose();
       roadMaterial.dispose();
@@ -2702,7 +2809,7 @@ export async function mountScene3d(
       canvas.remove();
       delete window.__v2Scene3d;
     },
-    debug: { scene, camera, renderer, lod, contour: contourReport },
+    debug: { scene, camera, renderer, lod, contour: contourReport, works: worksLayer, redzones: redzonesLayer },
   };
 
   // Ручка наружу — как `window.__map` у движка: ею проверяют сцену e2e и

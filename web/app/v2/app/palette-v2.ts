@@ -15,7 +15,7 @@
 // Модель плоская: ступени индекса НЕ раскрашивают город (все пять стен и все
 // пять крыш — один тон), нежилые/dim — тот же тон. Роль остаётся в палитре,
 // чтобы тип `Palette` сходился с движком и v1 не пришлось трогать.
-import { MAP_LIGHT, MAP_THEMES } from "../../map/palette";
+import { MAP_LIGHT, MAP_THEMES, WORKS_PAINT } from "../../map/palette";
 import type { Palette } from "../../map/palette";
 import type { Theme } from "../../theme";
 
@@ -43,6 +43,13 @@ export const V2_TONES: Record<V2Tone, { wall: string; roof: string }> = {
 };
 
 export const V2_DEFAULT_TONE: V2Tone = "hard";
+
+/**
+ * Работы — янтарь, а не красный: красный занят красными зонами. Значение не
+ * выдумано, а взято у слоя работ (`WORKS_PAINT.light.line`, `#b45309` —
+ * 4,44:1 на бумаге), поэтому легенда и карта называют один и тот же цвет.
+ */
+export const V2_WORKS = WORKS_PAINT.light.line.toUpperCase();
 
 /** Тон из `?tone=`; пустое/чужое значение — `hard` (утверждённый вариант). */
 export function readFacadeTone(search: string): V2Tone {
