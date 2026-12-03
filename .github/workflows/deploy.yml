@@ -206,39 +206,9 @@ jobs:
       - name: Disable Jekyll
         run: touch web/dist/.nojekyll
 
-      # Смоук-тесты интерфейса до публикации: если страница не открывается,
-      # поиск/тема/слои сломаны или /r/ не отдаётся — деплой падает, и на
-      # gh-pages остаётся предыдущая рабочая версия. Браузер кэшируется по
-      # версии Playwright, чтобы не тянуть ~130 МБ каждый деплой.
-      - name: Playwright version
-        id: playwright
-        working-directory: web
-        run: |
-          version=$(node -e "console.log(require('./node_modules/@playwright/test/package.json').version)")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Playwright browsers
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-
-      - name: Install Playwright chromium
-        working-directory: web
-        run: npx playwright install --with-deps chromium
-
-      - name: Smoke tests
-        working-directory: web
-        run: npm run e2e
-
-      # Диагностика на случай падения: логи Actions закрыты без токена, а
-      # аннотации check-run читаются публично. Печатаем имена упавших тестов
-      # и первые строки их error-context.md.
-      - name: Report failed tests
-        if: failure()
-        working-directory: web
-        run: node scripts/report-e2e-failures.mjs
-
+      # Интерфейс деплой не проверяет: быстрый гейт (типы + сборка + 3 спеки)
+      # гоняется в CI до мержа, полный e2e — вручную через e2e-full.yml.
+      # Деплой — только сборка и публикация: 41 мин → ~12-15.
       - name: Publish to gh-pages
         uses: peaceiris/actions-gh-pages@329bcc8f12caed2cefe5a5b80781499a6f3b361b # v4
         with:

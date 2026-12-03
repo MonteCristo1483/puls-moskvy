@@ -10,7 +10,7 @@
     "postbuild": "node scripts/copy-404.mjs",
     "canon:check": "node scripts/check-canon.mjs",
     "e2e": "node scripts/run-e2e.mjs",
-    "e2e:smoke": "node scripts/run-e2e.mjs v2-app.spec.ts v2-telemetry-panel.spec.ts v2-scene-toggle.spec.ts v2-now-button.spec.ts v2-islands.spec.ts v2-panel-tone.spec.ts v2-weather.spec.ts v2-ink.spec.ts",
+    "e2e:smoke": "node scripts/run-e2e.mjs v2-app.spec.ts v2-scene-toggle.spec.ts v2-telemetry-panel.spec.ts",
     "deploy": "next build && npx gh-pages -d dist --nojekyll"
   },
   "dependencies": {
