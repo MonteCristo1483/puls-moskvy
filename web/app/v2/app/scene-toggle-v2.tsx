@@ -2,7 +2,7 @@
 
 // ── Блок 3 · /v2/app · ПЕРЕКЛЮЧАТЕЛЬ 2D / 3D (компактный, в панели) ────────
 //
-// Режим — параметр `?scene=`: `2d` (по умолчанию) или `3d`. Движок карты и
+// Режим — параметр `?scene=`: `3d` (по умолчанию) или `2d`. Движок карты и
 // сцена Three.js монтируются один раз при старте, поэтому переключение —
 // перезагрузка с новым параметром; `?building`, `?t`, `?work` сохраняются.
 //
@@ -20,7 +20,9 @@ const MODES: { mode: V2SceneMode; label: string; param: string }[] = [
 ];
 
 export default function SceneToggleV2() {
-  const [current, setCurrent] = useState<V2SceneMode>("map");
+  // Корень и продукт открываются в 3D по умолчанию; до чтения `?scene=` в
+  // эффекте подсвечена кнопка 3D, чтобы не мигать 2D при 3D-сцене.
+  const [current, setCurrent] = useState<V2SceneMode>("3d");
 
   useEffect(() => {
     setCurrent(readSceneParam(window.location.search));
