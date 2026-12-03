@@ -92,7 +92,7 @@ node scripts/serve-test.mjs "<abs путь к web>" 8811   # кадры влад
 
 - В worktree, где `node_modules`/`public/data` — junction'ы, сборка только: `node scripts/copy-maplibre-worker.mjs; npx next build --webpack; node scripts/copy-404.mjs`.
 - Данные города обязательны: `web/public/data/` (~634 МБ, untracked). Без них e2e красный «не по коду».
-- Мерж: `git switch main; git merge --ff-only <ветка>; git push origin main`. Деплой сам, 10–15 мин + CDN ~10 мин; мержи — **пачкой**, иначе очередь.
+- Мерж: `git switch main; git merge --ff-only <ветка>; git push origin main`. Деплой сам, ~1,7 мин + CDN ~10 мин; мержи — **пачкой**, иначе очередь.
 
 ## 8. Чего не делать
 

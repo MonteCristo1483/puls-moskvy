@@ -83,11 +83,11 @@ OSM/PMTiles (GitHub Release) ──► существующий пайплайн
 |---|---|---|---|
 | Погода/ветер | браузер → Open-Meteo | 30 мин (модель 1 ч) | 1 запрос на пользователя/30 мин; квоты считаются на IP клиента |
 | Воздух-прогноз | браузер → Open-Meteo AQ | 60 мин | то же |
-| Ордера, разрешения | GH Actions → data.mos.ru | 1×/сут, 06:00 MSK | 1 запуск ≈ 1–2 мин, $0 (public repo) |
+| Ордера, разрешения | Live data cron, **self-hosted Windows-раннер** (`[self-hosted, mosru]`) → data.mos.ru | 1×/сут, 06:00 MSK | 1 запуск ≈ 1–2 мин, $0 (public repo); коммит в `main` (`web/public/live`) |
 | POI, деревья, здания | существующий Python-пайплайн | 1×/мес | вручную/по расписанию |
 
 - **Почему не «каждые 5 минут»:** cron GitHub Actions — best-effort и может опаздывать; в public-репо отключается после 60 дней без активности; Pages — 10 деплоев/ч.
-- **Данные ≠ деплой сайта:** live-workflow коммитит только `live/*.json` в `gh-pages`, без tippecanoe/Playwright/Next-сборки. Иначе 10-минутный таймаут и 10 сборок/ч.
+- **Данные ≠ деплой сайта:** live-workflow коммитит только `web/public/live/*.json` в `main`, без tippecanoe/Playwright/Next-сборки. Иначе 10-минутный таймаут и 10 сборок/ч. `gh-pages` больше не используется (с 03.12.2026).
 - **Если источник умер:** 3 retry с backoff → schema-validate → оставить last-good → `stale=true` → бейдж в UI + авто-issue. Через 24 ч слой скрыть с текстом «источник недоступен».
 - **Если сломался cron:** daily-коммит, вероятно, сбрасывает 60-дневный таймер `[не проверено]`; weekly-canary проверяет `meta.json` и создаёт issue.
 
