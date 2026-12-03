@@ -108,6 +108,8 @@ import {
 } from "./trees";
 import { createWorksLayer, type WorksLayer } from "./works-layer";
 import { createRedzonesLayer, type RedzonesLayer } from "./redzones-layer";
+import { createPoiLabels, type PlateVariant, type PoiLabels } from "./poi-labels";
+import { projectToScreen } from "./screen-project";
 import { moscowInstantAt, sunPosition } from "../solar";
 import "./scene3d.css";
 
@@ -451,6 +453,11 @@ export type Scene3dOptions = {
   debug?: boolean;
   /** Выноски (чёрные плашки с линиями). По умолчанию есть. */
   labels?: boolean;
+  /**
+   * `?plates=a|b|c` — вариант POI-плашек (глиф/имя, компоновка). Без флага
+   * слоя нет: утверждённый кадр не меняется ни на пиксель.
+   */
+  plates?: PlateVariant;
   /** Подсветка выбранного дома: outline (дефолт) | fill | marker. */
   selectionMode?: Scene3dSelectionMode;
   /**
@@ -542,6 +549,8 @@ export type Scene3dHandle = {
     works: WorksLayer;
     /** Красные зоны: та же ручка для проверок загрузки/LOD. */
     redzones: RedzonesLayer;
+    /** POI-плашки: число на кадре и загруженных POI (null — слой выключен). */
+    poiLabels: PoiLabels | null;
   };
 };
 
@@ -674,6 +683,8 @@ export async function mountScene3d(
   const onStatus = options.onStatus;
   const debugMode = options.debug === true;
   const showLabels = options.labels !== false;
+  /** `?plates=a|b|c`: слой POI-плашек. Без флага его нет вовсе. */
+  const platesVariant: PlateVariant | null = showLabels ? (options.plates ?? null) : null;
   /** Вариант подсветки выбора; чужие значения — дефолтный контур. */
   const selectionMode: Scene3dSelectionMode =
     options.selectionMode === "fill" || options.selectionMode === "marker"
@@ -1122,6 +1133,7 @@ export async function mountScene3d(
     entry.greenAreas = null;
     entry.trees = null;
     redzonesLayer.drop(entry.key);
+    poiLabels?.drop(entry.key);
     tiles.delete(entry.key);
     evicted++;
     treeDirty = true;
@@ -1135,6 +1147,8 @@ export async function mountScene3d(
     // Красные зоны — тот же z/x/y, отдельный архив. Запрос не ждёт basemap и
     // не задерживает первый кадр: слой сам проверит чип/LOD в `request`.
     redzonesLayer.request(entry.key, entry.z, entry.x, entry.y);
+    // POI-плашки — тот же архив overlays, точки. Слой сам проверит zoom/LOD.
+    poiLabels?.request(entry.key, entry.z, entry.x, entry.y);
     basemapArchive
       .getZxy(entry.z, entry.x, entry.y)
       .then((raw) => {
@@ -1702,6 +1716,7 @@ export async function mountScene3d(
     worksLayer.setLod(frameSpan);
     // Красные зоны: LOD по фактическому zoom тайлов (z13–z14), не по spanM.
     redzonesLayer.setTileZoom(tileZoom);
+    poiLabels?.setTileZoom(tileZoom);
     syncRedzones();
   };
 
@@ -2013,6 +2028,10 @@ export async function mountScene3d(
     host.appendChild(labelLayer);
   }
 
+  // POI-плашки: отдельная подсистема, старые ANNOTATIONS не трогает.
+  const poiLabels = platesVariant ? createPoiLabels({ variant: platesVariant }) : null;
+  if (poiLabels) host.appendChild(poiLabels.layer);
+
   type LabelHandle = {
     spec: (typeof ANNOTATIONS)[number];
     root: HTMLElement;
@@ -2041,22 +2060,20 @@ export async function mountScene3d(
     : [];
 
   let labelsVisible = 0;
-  const labelVec = new THREE.Vector3();
 
   /** Позиция выносок: проекция мировой точки в CSS px каждый кадр. */
   const updateLabels = () => {
     let visible = 0;
     for (const label of labels) {
       const { spec } = label;
-      labelVec.set(spec.x, 0, spec.z).project(camera);
-      const sx = (labelVec.x * 0.5 + 0.5) * width;
-      const sy = (-labelVec.y * 0.5 + 0.5) * height;
+      const point = projectToScreen(camera, width, height, spec.x, 0, spec.z);
       // Точка объекта вне кадра — выноски нет: плашка, приколотая к краю,
       // врёт про то, куда указывает.
-      if (sx < 0 || sx > width || sy < 0 || sy > height) {
+      if (!point) {
         label.root.style.display = "none";
         continue;
       }
+      const [sx, sy] = point;
       visible++;
       label.root.style.display = "";
       if (!label.plateW) {
@@ -2271,6 +2288,7 @@ export async function mountScene3d(
       view.cz += measureProgram.panZ;
       dirty = true;
     }
+    const viewChanged = dirty;
     if (dirty) {
       applyCamera();
       updateStream();
@@ -2289,6 +2307,9 @@ export async function mountScene3d(
     // Дом мог приехать позже выбора (deep link/поиск ждут его явно, тап — нет).
     if (selectedId !== null && !selectionRoot) renderSelection();
     updateLabels();
+    // POI-плашки: набор пересобирается при смене тайлов/вида, спокойный кадр
+    // DOM не трогает. Позиции — тем же `projectToScreen`, что у ANNOTATIONS.
+    poiLabels?.update(camera, width, height, view.height, viewChanged);
     updateSelectionLabel();
     renderer.render(scene, camera);
     const renderMs = performance.now() - frameStart;
@@ -2828,6 +2849,7 @@ export async function mountScene3d(
       selectionFillMaterial.dispose();
       selectionLineMaterial.dispose();
       labelLayer?.remove();
+      poiLabels?.dispose();
       hud?.destroy();
       ground.geometry.dispose();
       (ground.material as THREE.Material).dispose();
@@ -2845,7 +2867,7 @@ export async function mountScene3d(
       canvas.remove();
       delete window.__v2Scene3d;
     },
-    debug: { scene, camera, renderer, lod, contour: contourReport, works: worksLayer, redzones: redzonesLayer },
+    debug: { scene, camera, renderer, lod, contour: contourReport, works: worksLayer, redzones: redzonesLayer, poiLabels },
   };
 
   // Ручка наружу — как `window.__map` у движка: ею проверяют сцену e2e и
