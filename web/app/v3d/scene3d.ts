@@ -912,6 +912,8 @@ export async function mountScene3d(
   let dirty = true;
   let flatMode = false;
   let shadowOn = false;
+  /** Чип «Тени и пыль» (session.ts): без него тени не считаем вообще. */
+  let shadowsEnabled = false;
   let shadowDirty = true;
   /**
    * Направление на Солнце, от которого считаются свет и тени. Без `?t=` это
@@ -1500,7 +1502,7 @@ export async function mountScene3d(
   let platePx = 0;
   let hazardPx = 0;
 
-  /** Тени: включаем/выключаем по LOD, карта теней — по зуму. */
+  /** Тени: включаем/выключаем по LOD и чипу, карта теней — по зуму. */
   const setShadowMode = (on: boolean) => {
     // Размер карты меняется и без смены режима (ближний LOD → 2048).
     const size = view.height <= SHADOW_NEAR_HEIGHT ? SHADOW_MAP.near : SHADOW_MAP.mid;
@@ -1518,6 +1520,13 @@ export async function mountScene3d(
     }
     if (on) shadowDirty = true;
   };
+
+  /**
+   * Единственное правило включения теней: чип «Тени и пыль» И близкий LOD
+   * (защита heightMix > 0.9 — дальний план shadow pass не платит).
+   */
+  const shadowWanted = (): boolean =>
+    shadowsEnabled && smoothstep(LOD_HEIGHT.far, LOD_HEIGHT.near, view.height) > 0.9;
 
   /**
    * Теневая камера по видимой земле: покрывает кадр, а не весь город.
@@ -1671,7 +1680,7 @@ export async function mountScene3d(
       for (const entry of tiles.values()) if (entry.state === "ready") applyTileLod(entry);
     }
     // Дальний LOD: тени не считаем вообще (shadow pass не запускается).
-    setShadowMode(heightMix > 0.9);
+    setShadowMode(shadowWanted());
     /**
      * Деревья: шаг посадки и обводка — от высоты кадра и высоты вьюпорта (см.
      * treeLodFor). Смена ступени пересаживает деревья один раз на всей сцене;
@@ -2720,6 +2729,11 @@ export async function mountScene3d(
     worksLayer.setVisible(next.works);
     redzonesLayer.setVisible(next.redzones);
     syncRedzones();
+    // Чип «Тени и пыль»: off = теней нет; on = тени по LOD, как раньше.
+    shadowsEnabled = next.shadows;
+    setShadowMode(shadowWanted());
+    // Пересчёт сразу, а не на следующем зуме: updateLight поставит needsUpdate.
+    shadowDirty = true;
   };
 
   const handle: Scene3dHandle = {
