@@ -9,6 +9,8 @@ const baseURL =
 
 export default defineConfig({
   testDir: "./e2e",
+  // Архив v1-спек корня: файлы сохранены, но Playwright их не запускает.
+  testIgnore: ["**/archive/**"],
   outputDir: "./test-results",
   timeout: 30_000,
   expect: { timeout: 7_000 },

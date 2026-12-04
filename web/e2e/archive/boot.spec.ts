@@ -1,5 +1,6 @@
+// АРХИВ: тесты страницы v1 на корне. Корень отдаёт v2 (03.12.2026). Не запускается, см. docs/DECISIONS.md.
 import { test, expect } from "@playwright/test";
-import { mockFreshMeta } from "./live-meta";
+import { mockFreshMeta } from "../live-meta";
 
 // Boot-смоук: страница отдаётся, поиск и панель слоёв на месте, данных
 // хватило, чтобы не показать fatal-баннер. Карта/WebGL не проверяются.

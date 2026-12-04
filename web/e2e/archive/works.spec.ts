@@ -1,7 +1,8 @@
+// АРХИВ: тесты страницы v1 на корне. Корень отдаёт v2 (03.12.2026). Не запускается, см. docs/DECISIONS.md.
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { mockFreshMeta, mskClock } from "./live-meta";
+import { mockFreshMeta, mskClock } from "../live-meta";
 
 // S7: слой «Стройки и работы» и карточка объекта (набор 2855 data.mos.ru).
 //

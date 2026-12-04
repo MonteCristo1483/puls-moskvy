@@ -1,11 +1,12 @@
+// АРХИВ: тесты страницы v1 на корне. Корень отдаёт v2 (03.12.2026). Не запускается, см. docs/DECISIONS.md.
 import { test, expect, type Page } from "@playwright/test";
 import {
   formatClock,
   moscowInstantAt,
   sunPosition,
   sunriseSunset,
-} from "../app/solar";
-import { mockFreshMeta } from "./live-meta";
+} from "../../app/solar";
+import { mockFreshMeta } from "../live-meta";
 
 // D4: сумеречные палитры. Проверяем не «как сделано», а то, что видит
 // человек: фазу неба и высоту Солнца на <html>, силу света --sky-tint,

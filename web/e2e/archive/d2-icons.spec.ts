@@ -1,14 +1,15 @@
+// АРХИВ: тесты страницы v1 на корне. Корень отдаёт v2 (03.12.2026). Не запускается, см. docs/DECISIONS.md.
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
-import { ICON_PATHS, SERVICE_PATHS } from "../app/icons";
-import { MAP_THEMES } from "../app/map/palette";
+import { ICON_PATHS, SERVICE_PATHS } from "../../app/icons";
+import { MAP_THEMES } from "../../app/map/palette";
 import {
   POI_CIRCLE,
   POI_GLYPH_LINE_WIDTH,
   POI_GLYPH_SCALE,
   POI_PIXEL_RATIO,
-} from "../app/map/poi-icon";
+} from "../../app/map/poi-icon";
 
 // D2: единые иконки POI. Проверяем числа, а не «на глаз»:
 // 1) bbox каждого категорийного глифа — реальный SVG getBBox;

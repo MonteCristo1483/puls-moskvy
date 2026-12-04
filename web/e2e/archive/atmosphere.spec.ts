@@ -1,3 +1,4 @@
+// АРХИВ: тесты страницы v1 на корне. Корень отдаёт v2 (03.12.2026). Не запускается, см. docs/DECISIONS.md.
 import { test, expect, type Page } from "@playwright/test";
 import {
   DUST_ALPHA_MAX,
@@ -7,7 +8,7 @@ import {
   dustCentroid,
   dustTrail,
   nearestDustSpots,
-} from "../app/atmosphere/dust";
+} from "../../app/atmosphere/dust";
 import {
   createFog,
   createSnow,
@@ -20,7 +21,7 @@ import {
   snowCount,
   snowSpeedPx,
   snowSwayPx,
-} from "../app/atmosphere/precip";
+} from "../../app/atmosphere/precip";
 import {
   POLLEN_COLORS,
   POLLEN_MAX_SOURCES,
@@ -30,9 +31,9 @@ import {
   isPollenSeason,
   pollenAlphaProfile,
   pollenMonth,
-} from "../app/atmosphere/pollen";
-import { nearestSpots } from "../app/atmosphere/trail";
-import { skyState } from "../app/atmosphere/sky";
+} from "../../app/atmosphere/pollen";
+import { nearestSpots } from "../../app/atmosphere/trail";
+import { skyState } from "../../app/atmosphere/sky";
 import {
   RIBBON_AMPLITUDE_MAX,
   RIBBON_AMPLITUDE_MIN,
@@ -50,14 +51,14 @@ import {
   ribbonInflections,
   seededRandom,
   streamRandom,
-} from "../app/atmosphere/streams";
+} from "../../app/atmosphere/streams";
 import {
   ATMOSPHERE_PALETTE,
   WIND_COLOR,
   flightBearingDeg,
   streamCount,
   streamSpeedPx,
-} from "../app/atmosphere/wind";
+} from "../../app/atmosphere/wind";
 
 // Слой «Поток ветра»: чистые числа (ветер, небо, осадки, пыль) + UI-проверки
 // канваса. Погода мокается на уровне сети — как в weather.spec.ts.

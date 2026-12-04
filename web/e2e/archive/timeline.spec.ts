@@ -1,6 +1,7 @@
+// АРХИВ: тесты страницы v1 на корне. Корень отдаёт v2 (03.12.2026). Не запускается, см. docs/DECISIONS.md.
 import { test, expect, type Browser, type Page } from "@playwright/test";
-import { moscowInstantAt, sunPosition } from "../app/solar";
-import { toggleShadows } from "./layer-chips";
+import { moscowInstantAt, sunPosition } from "../../app/solar";
+import { toggleShadows } from "../layer-chips";
 
 // S4: таймлайн «Сейчас / Было / Будет» и состояние в URL (`?t=HH:MM`).
 //

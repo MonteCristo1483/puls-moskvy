@@ -1,5 +1,6 @@
+// АРХИВ: тесты страницы v1 на корне. Корень отдаёт v2 (03.12.2026). Не запускается, см. docs/DECISIONS.md.
 import { test, expect, type Page } from "@playwright/test";
-import { mockFreshMeta, mskClock } from "./live-meta";
+import { mockFreshMeta, mskClock } from "../live-meta";
 
 // S10: атрибуция и лицензии. Приёмка ROADMAP: «4 источника перечислены,
 // ссылки открываются, ODbL-атрибуция видна на карте, а не только в футере».
