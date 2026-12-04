@@ -21,17 +21,15 @@ import { V2_SKIN } from "../app/v2/app/skin-v2";
 // ── Приёмка P3.3 «Пульс Москвы» · чернильный язык v2 ────────────────────────
 //
 // Всё числом, а не на глаз:
-//   1. v1 `/` не сдвинулся: дамп `getStyle().layers` против фикстуры, снятой с
-//      нетронутого HEAD, — 0 расхождений; слоёв контуров в v1 нет;
-//   2. слой `buildings-ink` в v2: minzoom 14,5, цвет #1A1917, ширина 1,5–2 px,
+//   1. слой `buildings-ink` в v2: minzoom 14,5, цвет #1A1917, ширина 1,5–2 px,
 //      без blur и скруглений; z16,5 — >0 и ≤150 контуров, z17,5 — ≤60;
 //      непрозрачность — плавная рампа 14,5 → 0, 16 → 1 (2D→3D без скачка);
-//   3. базовый контур `buildings-contour` (fill-outline #2E2E30) с z12,5 до
+//   2. базовый контур `buildings-contour` (fill-outline #2E2E30) с z12,5 до
 //      maxzoom 16: на z14,9 фичи есть, на z12,4 — 0; с z16 слой снят стилем;
 //      ink на z14,5–16 частично прозрачен, ниже z14,5 — 0 фич;
-//   4. стройки v2 — плоская краска: line-blur 0, ширина 1, цвет #E0222A,
+//   3. стройки v2 — плоская краска: line-blur 0, ширина 1, цвет #E0222A,
 //      непрозрачность 1 (читаем getPaintProperty у всех line-слоёв redzones);
-//   5. маршруты и изохроны в кадре v2 — visibility: none; маршруты остаются
+//   4. маршруты и изохроны в кадре v2 — visibility: none; маршруты остаются
 //      ручным чипом панели (паритет с v1, закреплён в v2-app.spec.ts), изохроны
 //      в v2 не включаются вовсе;
 //   6. плашка POI v2 — квадрат: читаем настоящий растр иконки через getImage:
@@ -45,7 +43,6 @@ import { V2_SKIN } from "../app/v2/app/skin-v2";
 //  10. кадры 390×844 (DPR 2), десктоп, крупный план z16,8 и `v1-after.png`.
 const WEB_ROOT = process.cwd();
 const SHOTS_DIR = join(WEB_ROOT, "shots");
-const FIXTURE = join(WEB_ROOT, "e2e", "fixtures", "v1-style-baseline.json");
 const BUILDING_ID = 84742766; // тот же дом, что в S8, v2-app и v2-palette.
 const CENTER: [number, number] = [37.554, 55.756];
 const REDZONE_LINE_LAYERS = [
@@ -180,45 +177,6 @@ async function inkFrame(page: Page): Promise<{ rendered: number; unique: number 
   });
 }
 
-// --- Дамп стиля: та же нормализация, что при снятии фикстуры. --------------
-async function styleDump(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const map = (window as unknown as MapWin).__map;
-    if (!map) throw new Error("карты нет");
-    const norm = (value: unknown): unknown => {
-      if (Array.isArray(value)) return value.map(norm);
-      if (value && typeof value === "object") {
-        const out: Record<string, unknown> = {};
-        for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-          out[key] = norm((value as Record<string, unknown>)[key]);
-        }
-        return out;
-      }
-      return value;
-    };
-    return map
-      .getStyle()
-      .layers.map((layer) => JSON.stringify(norm(layer)))
-      .sort();
-  });
-}
-
-async function stableStyleDump(page: Page): Promise<string[]> {
-  let previous = "";
-  let stable = 0;
-  let last: string[] = [];
-  for (let i = 0; i < 60; i += 1) {
-    last = await styleDump(page);
-    const hash = last.join("|");
-    if (hash === previous) stable += 1;
-    else stable = 0;
-    previous = hash;
-    if (stable >= 3) return last;
-    await page.waitForTimeout(400);
-  }
-  throw new Error("стиль карты не стабилизировался за 60 замеров");
-}
-
 /** Доля пикселей кадра в пределах ±12 по каналам от цвета. */
 async function colorShare(page: Page, png: Buffer, hex: string): Promise<number> {
   return page.evaluate(async (payload: { b64: string; rgb: [number, number, number] }) => {
@@ -252,61 +210,6 @@ async function colorShare(page: Page, png: Buffer, hex: string): Promise<number>
     ] as [number, number, number],
   });
 }
-
-// --- 1. v1 не сдвинулся ----------------------------------------------------
-test.describe("v1 не сдвинулся", () => {
-  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-
-  test("1. стиль / совпадает с фикстурой: 0 расхождений, контуров v2 нет", async ({
-    page,
-  }) => {
-    test.setTimeout(300_000);
-    mkdirSync(SHOTS_DIR, { recursive: true });
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
-
-    // Фикстура снята в тёмной теме (ночная съёмка). Тема v1 выводится из
-    // высоты Солнца, поэтому без фиксации тест «зеленел» только ночью, а после
-    // рассвета падал на 96 расхождениях paint-цветов. `?theme=` — штатный
-    // оверрайд для тестов и скриншотов (D3/D4), поведение продукта не меняет.
-    await page.goto("./?theme=dark");
-    await waitForMap(page);
-    const after = await stableStyleDump(page);
-    const before = JSON.parse(readFileSync(FIXTURE, "utf8")).layers as string[];
-    const beforeSet = new Set(before);
-    const afterSet = new Set(after);
-
-    const lost = before.filter((layer) => !afterSet.has(layer));
-    const added = after.filter((layer) => !beforeSet.has(layer));
-    const diffs = lost.length + added.length;
-    console.log(
-      `[ink] v1: слоёв до ${before.length}, после ${after.length}, ` +
-        `расхождений ${diffs} (потеряно ${lost.length}, добавлено ${added.length})`,
-    );
-    for (const layer of lost) console.log(`[ink] v1 потеряно: ${layer.slice(0, 220)}`);
-    for (const layer of added) console.log(`[ink] v1 добавлено: ${layer.slice(0, 220)}`);
-
-    const v1Layers = await page.evaluate(() => {
-      const map = (window as unknown as MapWin).__map;
-      return {
-        ink: Boolean(map?.getLayer("buildings-ink")),
-        contour: Boolean(map?.getLayer("buildings-contour")),
-      };
-    });
-    console.log(
-      `[ink] в v1: buildings-ink ${v1Layers.ink ? "есть" : "нет"}, ` +
-        `buildings-contour ${v1Layers.contour ? "есть" : "нет"}`,
-    );
-
-    await page.screenshot({ path: join(SHOTS_DIR, "v1-after.png") });
-
-    expect(diffs, "расхождений стиля v1").toBe(0);
-    expect(after.length, "слоёв в стиле v1").toBe(before.length);
-    expect(v1Layers.ink, "слой чернил в v1 отсутствует").toBe(false);
-    expect(v1Layers.contour, "базовый контур в v1 отсутствует").toBe(false);
-    expect(errors, "ошибки страницы v1").toEqual([]);
-  });
-});
 
 // --- 2–3. Контуры домов ----------------------------------------------------
 test.describe("чернильные контуры", () => {

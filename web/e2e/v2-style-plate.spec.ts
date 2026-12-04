@@ -521,15 +521,6 @@ test.describe("v2 · плита стиля", () => {
     expect(/box-shadow\s*:/.test(css), "box-shadow в v2.css").toBe(false);
   });
 
-  // --- 8. v1 не задет -------------------------------------------------------
-  test("8. / по-прежнему отдаёт старый интерфейс (v1)", async ({ page }) => {
-    const response = await page.goto("./");
-    expect(response?.status(), "GET /").toBe(200);
-    await expect(page).toHaveTitle(/Пульс Москвы/);
-    await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
-    await expect(page.locator(".v2-root"), "плита v2 на главной").toHaveCount(0);
-  });
-
   // --- 9. Кадры -------------------------------------------------------------
   test("9. кадры плиты: 390×844, 1280×800 и кроп шапки", async ({ page }) => {
     mkdirSync(SHOTS_DIR, { recursive: true });

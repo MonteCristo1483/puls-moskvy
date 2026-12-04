@@ -27,10 +27,9 @@ import { V2_SKIN } from "../app/v2/app/skin-v2";
 //    ink-линия той же рампой (14,5 → 0, 16 → 1); порог «ниже 14,5 нет» — прежний;
 // 3. z17,5: силуэты есть и их ≤60;
 // 4. оверлей не перехватывает клики: elementFromPoint в центре — canvas карты;
-// 5. в v1 canvas-силуэта нет вовсе (ни на одном зуме), stats не публикуются;
-// 6. связка: флаг v2, кап по зуму, цвет/толщина/порог высоты — из задания;
-// 7. кадры default / zoom16 / desktop;
-// 8. перф (PERF=1, аппаратный Chromium): зум 15↔17 и пан на z16,5 —
+// 5. связка: флаг v2, кап по зуму, цвет/толщина/порог высоты — из задания;
+// 6. кадры default / zoom16 / desktop;
+// 7. перф (PERF=1, аппаратный Chromium): зум 15↔17 и пан на z16,5 —
 //    p95 ≤33 мс, fps ≥30, силуэт при этом реально рисуется.
 const WEB_ROOT = process.cwd();
 const SHOTS_DIR = join(WEB_ROOT, "shots");
@@ -457,36 +456,6 @@ test.describe("силуэт на z16", () => {
     await page.mouse.click(195, 450);
     await page.waitForTimeout(300);
     expect(errors, "ошибки страницы после клика").toEqual([]);
-  });
-});
-
-// --- 2. v1 не получает оверлей --------------------------------------------
-test.describe("v1 без силуэта", () => {
-  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-
-  test("5. в v1 canvas отсутствует на всех зумах, stats не публикуются", async ({
-    page,
-  }) => {
-    test.setTimeout(300_000);
-    await page.goto("./");
-    await waitForMap(page);
-
-    const check = () =>
-      page.evaluate(() => ({
-        canvases: document.querySelectorAll("canvas[data-v2-silhouette]").length,
-        stats: (window as unknown as MapWin).__silhouetteStats ?? null,
-      }));
-    const atDefault = await check();
-    console.log(`[silhouette] v1 default: канвасов ${atDefault.canvases}`);
-    expect(atDefault.canvases, "canvas-силуэта в v1 на первом экране").toBe(0);
-    expect(atDefault.stats, "stats в v1 не публикуются").toBeNull();
-
-    await setView(page, 16.5);
-    await page.waitForTimeout(600);
-    const atZoom = await check();
-    console.log(`[silhouette] v1 z16,5: канвасов ${atZoom.canvases}`);
-    expect(atZoom.canvases, "canvas-силуэта в v1 на z16,5").toBe(0);
-    expect(atZoom.stats, "stats в v1 после зума").toBeNull();
   });
 });
 

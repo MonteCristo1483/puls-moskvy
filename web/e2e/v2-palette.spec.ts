@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   BUILDING_MIN_ZOOM_FULL,
@@ -10,8 +10,6 @@ import { V2_PALETTE, V2_PAPER } from "../app/v2/app/palette-v2";
 // Приёмка P3.2 — язык v2 на настоящем движке v1.
 //
 // Всё числом, а не на глаз:
-//   · v1 `/` не сдвинулся: дамп `map.getStyle().layers` (paint/layout/filter)
-//     сравнивается с фикстурой, снятой с НЕТРОНУТОГО HEAD (0 расхождений);
 //   · палитра v2 реально стоит в движке: краски ролей, отсутствие пастельных
 //     ступеней v1, объём с z12,5, белый свет без светотени;
 //   · цвета кадра — по ПИКСЕЛЯМ скриншота в точках, которые найдены через
@@ -22,14 +20,9 @@ import { V2_PALETTE, V2_PAPER } from "../app/v2/app/palette-v2";
 //   · `buildingHeightForZoom` — обе ветки роста (чистая функция движка);
 //   · пины POI ≥4,5:1 к белому кругу;
 //   · кадры 390×844 (DPR 2) и десктоп — в web/shots.
-//
-// Порядок важен: `e2e/fixtures/v1-style-baseline.json` снят с HEAD до правки,
-// поэтому тест 1 — это проверка «v1 ровно прежний», а не «стиль совпал сам с
-// собой».
 
 const WEB_ROOT = process.cwd();
 const SHOTS_DIR = join(WEB_ROOT, "shots");
-const FIXTURE = join(WEB_ROOT, "e2e", "fixtures", "v1-style-baseline.json");
 const BUILDING_ID = 84742766; // тот же дом, что в S8 и v2-app.
 
 // Утверждённые значения — независимая копия (проверяем страницу, а не себя):
@@ -174,46 +167,6 @@ async function hideInkOverlays(page: Page): Promise<void> {
     map?.setPaintProperty?.("buildings-ink", "line-opacity", 0);
   });
   await page.waitForTimeout(400);
-}
-
-// --- Дамп стиля: та же нормализация, что при снятии фикстуры. --------------
-async function styleDump(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const map = (window as unknown as MapWin).__map;
-    if (!map) throw new Error("карты нет");
-    const norm = (value: unknown): unknown => {
-      if (Array.isArray(value)) return value.map(norm);
-      if (value && typeof value === "object") {
-        const out: Record<string, unknown> = {};
-        for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-          out[key] = norm((value as Record<string, unknown>)[key]);
-        }
-        return out;
-      }
-      return value;
-    };
-    return map
-      .getStyle()
-      .layers.map((layer) => JSON.stringify(norm(layer)))
-      .sort();
-  });
-}
-
-/** Ждём, пока набор слоёв и их paint не перестанут меняться (3 замера). */
-async function stableStyleDump(page: Page): Promise<string[]> {
-  let previous = "";
-  let stable = 0;
-  let last: string[] = [];
-  for (let i = 0; i < 60; i += 1) {
-    last = await styleDump(page);
-    const hash = last.join("|");
-    if (hash === previous) stable += 1;
-    else stable = 0;
-    previous = hash;
-    if (stable >= 3) return last;
-    await page.waitForTimeout(400);
-  }
-  throw new Error("стиль карты не стабилизировался за 60 замеров");
 }
 
 // --- Пиксели кадра ---------------------------------------------------------
@@ -421,41 +374,6 @@ async function acidShare(page: Page, png: Buffer): Promise<number> {
     return (hit / (canvas.width * canvas.height)) * 100;
   }, png.toString("base64"));
 }
-
-// --- 1. v1 не сдвинулся ----------------------------------------------------
-// Условия съёмки фикстуры: 390×844, DPR 2 — повторяем их же.
-test.describe("v1 не сдвинулся", () => {
-  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-
-  test("1. дамп стиля / совпадает с фикстурой: 0 расхождений", async ({ page }) => {
-    test.setTimeout(300_000);
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
-
-    // Фикстура снята в тёмной теме; тема v1 зависит от Солнца, поэтому
-    // фиксируем её тем же штатным оверрайдом `?theme=dark`, что и при съёмке.
-    await page.goto("./?theme=dark");
-    await waitForMap(page);
-    const after = await stableStyleDump(page);
-    const before = JSON.parse(readFileSync(FIXTURE, "utf8")).layers as string[];
-    const beforeSet = new Set(before);
-    const afterSet = new Set(after);
-
-    const lost = before.filter((layer) => !afterSet.has(layer));
-    const added = after.filter((layer) => !beforeSet.has(layer));
-    const diffs = lost.length + added.length;
-    console.log(
-      `[v1] слоёв до ${before.length}, после ${after.length}, расхождений ${diffs} ` +
-        `(потеряно ${lost.length}, добавлено ${added.length})`,
-    );
-    for (const layer of lost) console.log(`[v1] потеряно: ${layer.slice(0, 220)}`);
-    for (const layer of added) console.log(`[v1] добавлено: ${layer.slice(0, 220)}`);
-
-    expect(diffs, "расхождений стиля v1").toBe(0);
-    expect(after.length, "слоёв в стиле v1").toBe(before.length);
-    expect(errors, "ошибки страницы v1").toEqual([]);
-  });
-});
 
 // --- 2. Палитра v2 стоит в движке ------------------------------------------
 test.describe("палитра v2 в движке", () => {

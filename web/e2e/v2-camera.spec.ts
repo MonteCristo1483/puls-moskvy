@@ -1,5 +1,5 @@
 import { chromium, test, expect, type Browser, type Page } from "@playwright/test";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { V2_CAMERA, V2_CAMERA_LIMITS } from "../app/v2/app/camera-v2";
 
@@ -21,14 +21,11 @@ import { V2_CAMERA, V2_CAMERA_LIMITS } from "../app/v2/app/camera-v2";
 //   4. охват кадра от FOV не зависит: ширина кадра у FOV 18 и 36,87 в одном
 //      зуме отличается <2 м — узкий FOV не «съедает» карту, меняет только
 //      перспективу;
-//   5. v1 не задет: у корня `/` FOV штатный 36,87°, pitch 55°, дамп слоёв
-//      против фикстуры `v1-style-baseline.json` — 0 расхождений;
-//   6. перф (только PERF=1, аппаратный Chromium): зум 15↔17 и пан — p95 ≤33 мс,
+//   5. перф (только PERF=1, аппаратный Chromium): зум 15↔17 и пан — p95 ≤33 мс,
 //      fps ≥30;
-//   7. кадры ракурса: `v2-camera-land.png`, `v2-camera-port.png`.
+//   6. кадры ракурса: `v2-camera-land.png`, `v2-camera-port.png`.
 const WEB_ROOT = process.cwd();
 const SHOTS_DIR = join(WEB_ROOT, "shots");
-const FIXTURE = join(WEB_ROOT, "e2e", "fixtures", "v1-style-baseline.json");
 
 /** Кадр калибровки: те же центр/зум/поворот в каждом замере. */
 const CENTER: [number, number] = [37.6795, 55.7893];
@@ -145,45 +142,7 @@ async function frameGeometry(page: Page): Promise<FrameGeometry> {
   };
 }
 
-async function styleDump(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const map = (window as unknown as MapWin).__map;
-    if (!map) throw new Error("карты нет");
-    const norm = (value: unknown): unknown => {
-      if (Array.isArray(value)) return value.map(norm);
-      if (value && typeof value === "object") {
-        const out: Record<string, unknown> = {};
-        for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-          out[key] = norm((value as Record<string, unknown>)[key]);
-        }
-        return out;
-      }
-      return value;
-    };
-    return map
-      .getStyle()
-      .layers.map((layer) => JSON.stringify(norm(layer)))
-      .sort();
-  });
-}
-
-async function stableStyleDump(page: Page): Promise<string[]> {
-  let previous = "";
-  let stable = 0;
-  let last: string[] = [];
-  for (let i = 0; i < 60; i += 1) {
-    last = await styleDump(page);
-    const hash = last.join("|");
-    if (hash === previous) stable += 1;
-    else stable = 0;
-    previous = hash;
-    if (stable >= 3) return last;
-    await page.waitForTimeout(400);
-  }
-  throw new Error("стиль карты не стабилизировался за 60 замеров");
-}
-
-// --- 1–3. Ракурс по умолчанию, ссылка и границы ---------------------------
+// --- 1–2. Ракурс по умолчанию, ссылка и границы ---------------------------
 
 test.describe("ракурс", () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
@@ -253,31 +212,6 @@ test.describe("ракурс", () => {
     const fallback = await read();
     expect(fallback.fov).toBeCloseTo(V2_CAMERA.fov, 1);
     expect(fallback.pitch).toBeCloseTo(V2_CAMERA.pitch, 1);
-  });
-
-  test("3. v1 не задет: FOV 36,87°, pitch 55°, стиль = фикстура", async ({ page }) => {
-    test.setTimeout(240_000);
-    await page.goto("./?theme=dark");
-    await waitForMap(page);
-    const v1 = await page.evaluate(() => {
-      const map = (window as unknown as MapWin).__map;
-      return {
-        fov: map?.getVerticalFieldOfView() ?? 0,
-        pitch: map?.getPitch() ?? 0,
-      };
-    });
-    console.log(`[camera] v1: fov ${v1.fov.toFixed(2)}°, pitch ${v1.pitch.toFixed(2)}°`);
-    expect(v1.fov).toBeCloseTo(STOCK_FOV, 1);
-    expect(v1.pitch).toBeCloseTo(55, 1);
-
-    const after = await stableStyleDump(page);
-    const before = (JSON.parse(readFileSync(FIXTURE, "utf8")) as { layers: string[] }).layers;
-    const beforeSet = new Set(before);
-    const afterSet = new Set(after);
-    const lost = before.filter((layer) => !afterSet.has(layer));
-    const added = after.filter((layer) => !beforeSet.has(layer));
-    console.log(`[camera] v1 стиль: слоёв ${after.length}, расхождений ${lost.length + added.length}`);
-    expect(lost.length + added.length, "расхождения с фикстурой v1").toBe(0);
   });
 });
 

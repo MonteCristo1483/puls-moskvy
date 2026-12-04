@@ -130,7 +130,7 @@ test.describe("v2 · первый экран (app)", () => {
     });
 
     await page.setViewportSize({ width: 390, height: 844 });
-    const response = await page.goto("v2/app/");
+    const response = await page.goto("v2/app/?scene=2d");
     expect(response?.status(), "GET /v2/app/").toBe(200);
     await expect(page).toHaveTitle(/PULS-MSK · V2 · APP/);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
@@ -177,7 +177,7 @@ test.describe("v2 · первый экран (app)", () => {
   test("2. карта настоящая: тайлы и дома в кадре", async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await expect
       .poll(() => renderedCount(page), {
@@ -205,7 +205,7 @@ test.describe("v2 · первый экран (app)", () => {
   }) => {
     test.setTimeout(240_000);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     await page.locator("[data-v2-search-toggle]").click();
@@ -247,7 +247,7 @@ test.describe("v2 · первый экран (app)", () => {
   }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     // Свёрнуто: ни одной видимой строки. Аккордеона больше нет (Блок 3).
@@ -397,7 +397,7 @@ test.describe("v2 · первый экран (app)", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     // Живой режим (без ?t=) — самый опасный кадр для прокрутки: подпись часа
     // у правого края шкалы и текущее время.
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     // Никакой прокрутки: ни вертикальной, ни горизонтальной.
@@ -519,7 +519,7 @@ test.describe("v2 · первый экран (app)", () => {
       mkdirSync(SHOTS_DIR, { recursive: true });
 
       // default: 19:00 — час из кадра-референса A.
-      await page.goto("v2/app/?t=19:00");
+      await page.goto("v2/app/?scene=2d&t=19:00");
       await waitForMap(page);
       await page.waitForTimeout(1500);
       await page.screenshot({ path: join(SHOTS_DIR, "v2-app-default.png") });
@@ -541,7 +541,7 @@ test.describe("v2 · первый экран (app)", () => {
       await page.screenshot({ path: join(SHOTS_DIR, "v2-app-search.png") });
 
       // card: лист 55 % с настоящим домом.
-      await page.goto(`v2/app/?building=${BUILDING_ID}`);
+      await page.goto(`v2/app/?scene=2d&building=${BUILDING_ID}`);
       await expect(page.locator("#building-sheet")).toHaveAttribute(
         "data-sheet",
         "open",
@@ -552,7 +552,7 @@ test.describe("v2 · первый экран (app)", () => {
 
       // Десктоп 1440×900: рельс слева, карточка 400 справа, таймлайн по низу.
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`v2/app/?t=19:00&building=${BUILDING_ID}`);
+      await page.goto(`v2/app/?scene=2d&t=19:00&building=${BUILDING_ID}`);
       await waitForMap(page);
       await expect(page.locator("#building-sheet")).toHaveAttribute(
         "data-sheet",

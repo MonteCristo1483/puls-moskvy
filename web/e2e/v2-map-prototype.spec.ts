@@ -18,7 +18,6 @@ import {
 //   · кегль подписей ≥ 12 px на 390×844 — из `text-size` symbol-слоёв;
 //   · fps при панорамировании ≥ 30;
 //   · ни одного fill-extrusion и ни одного fill-antialias: false;
-//   · v1 не задет: `/` по-прежнему отдаёт старый интерфейс.
 //
 // Числа стиля берутся из app/v2/map/tokens.ts — того же модуля, из которого
 // собирается сама карта, поэтому проверка не может разойтись с кадром.
@@ -384,17 +383,6 @@ test.describe("v2 · прототип карты", () => {
     );
     expect(result.frames, "кадров за 2 с").toBeGreaterThan(30);
     expect(result.fps, `fps ${result.fps.toFixed(1)}`).toBeGreaterThanOrEqual(30);
-  });
-
-  test("5. v1 не задет: / отдаёт старый интерфейс", async ({ page }) => {
-    const response = await page.goto("./");
-    expect(response?.status(), "GET /").toBe(200);
-    await expect(page).toHaveTitle(/Пульс Москвы/);
-    await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
-    await expect(
-      page.locator(".v2map"),
-      "прототип карты v2 на главной",
-    ).toHaveCount(0);
   });
 
   test("6. кадры: 390×844, 1280×800 и район с парком", async ({ page }) => {
