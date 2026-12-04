@@ -345,7 +345,9 @@ test.describe("v2 · первый экран (app)", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("v2/app/?t=19:00");
+    // Таймлайн не зависит от сцены: явный 2D, иначе дефолтная 3D-сцена грузит
+    // main thread и клик по «Сейчас» не укладывается в таймаут теста.
+    await page.goto("v2/app/?scene=2d&t=19:00");
     await expect(page.locator("[data-v2-timeline]")).toHaveCSS("height", "64px");
     await expect(page.locator("[data-v2-tick]")).toHaveCount(24);
     // Подписи каждые 3 часа: 00…21, плюс «24» на правом краю.
