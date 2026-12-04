@@ -483,7 +483,14 @@ test.describe("v2 · первый экран (app)", () => {
 
   test("8. свой JS маршрута ≤250 КБ gzip", async () => {
     const html = readFileSync(join(WEB_ROOT, "dist", "v2", "app", "index.html"), "utf8");
-    const baselineHtml = readFileSync(join(WEB_ROOT, "dist", "index.html"), "utf8");
+    // База — страница без приложения: прототип /v2/map/ (делит с /v2/app/
+    // 8 из 10 скриптов: фреймворк и MapLibre). Корень `/` базой быть перестал:
+    // он теперь сам v2-app, и разница вырождалась в 0. `/r/` не годится — он
+    // не грузит MapLibre, и в «свой JS» попадал бы весь движок (365,7 КБ).
+    const baselineHtml = readFileSync(
+      join(WEB_ROOT, "dist", "v2", "map", "index.html"),
+      "utf8",
+    );
 
     const scripts = (source: string): string[] =>
       Array.from(source.matchAll(/<script[^>]+src="([^"]+\.js)"/g))
