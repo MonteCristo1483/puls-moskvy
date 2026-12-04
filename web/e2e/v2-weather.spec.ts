@@ -88,13 +88,13 @@ test.describe("погода оверлеем", () => {
 
   test("1. ?sky=off (дефолт) и ?sky=clear: кадр не меняется, лент ветра нет", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     const off = await overlayInk(page);
     console.log(`[sky] off: узел оверлея ${off === null ? "нет" : "есть"}`);
     expect(off, "без флага оверлея нет").toBeNull();
 
-    await page.goto("v2/app/?sky=clear");
+    await page.goto("v2/app/?scene=2d&sky=clear");
     await waitForMap(page);
     await page.waitForTimeout(1_500);
     const clear = await overlayInk(page);
@@ -109,7 +109,7 @@ test.describe("погода оверлеем", () => {
     test.setTimeout(300_000);
     mkdirSync(SHOTS_DIR, { recursive: true });
     for (const state of ["rain", "snow", "fog"] as const) {
-      await page.goto(`v2/app/?sky=${state}`);
+      await page.goto(`v2/app/?scene=2d&sky=${state}`);
       await waitForMap(page);
       await page.waitForTimeout(2_200);
       const kind = await page.getAttribute("[data-v2-sky]", "data-v2-sky");
@@ -135,11 +135,11 @@ test.describe("HUD замера fps", () => {
 
   test("3. ?perf=1: до жеста «—», после зума 15↔17 — fps и p95", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     expect(await page.locator("[data-v2-perf-hud]").count(), "без флага HUD нет").toBe(0);
 
-    await page.goto("v2/app/?perf=1");
+    await page.goto("v2/app/?scene=2d&perf=1");
     await waitForMap(page);
     const idle = await page.evaluate(() => {
       const hud = document.querySelector("[data-v2-perf-hud]");
@@ -178,7 +178,7 @@ test.describe("HUD замера fps", () => {
 
   test("3b. HUD без обрезки: две строки влезают в полосу 390 px", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/?perf=1");
+    await page.goto("v2/app/?scene=2d&perf=1");
     await waitForMap(page);
 
     // Гоняем зум — HUD печатает полные числа (тот самый кадр со скриншота).
@@ -249,7 +249,7 @@ test.describe("перф", () => {
     });
     try {
       const page = await context.newPage();
-      await page.goto(new URL("v2/app/?sky=rain", baseURL).href);
+      await page.goto(new URL("v2/app/?scene=2d&sky=rain", baseURL).href);
       await waitForMap(page);
 
       const stats = await page.evaluate(async () => {

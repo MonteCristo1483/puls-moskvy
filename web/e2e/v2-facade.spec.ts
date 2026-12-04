@@ -16,17 +16,15 @@ import { V2_SKIN } from "../app/v2/app/skin-v2";
 // ── Приёмка P3.6 «Пульс Москвы» · фасад: тон и окна ─────────────────────────
 //
 // Всё числом, а не на глаз:
-//   1. v1 `/` не сдвинулся: дамп `getStyle().layers` против фикстуры — 0
-//      расхождений, слоя `buildings-facade` в v1 нет;
-//   2. слой `buildings-facade`: minzoom 16, фильтр высоты ≥12 м (кап 150, как
+//   1. слой `buildings-facade`: minzoom 16, фильтр высоты ≥12 м (кап 150, как
 //      у ink), 3 текстуры 256², pattern без градиента;
-//   3. z15,9: слоя окон нет (`queryRenderedFeatures` = 0), z16,5 — ≤150 домов;
-//   4. на крыше окон нет: пиксель крыши ±6 к тону крыши, тёмных ≤1 %;
-//   5. норма кадра: тач ≥44, кегль ≥12, контраст ≥4,5:1, кислота ≤5 %,
+//   2. z15,9: слоя окон нет (`queryRenderedFeatures` = 0), z16,5 — ≤150 домов;
+//   3. на крыше окон нет: пиксель крыши ±6 к тону крыши, тёмных ≤1 %;
+//   4. норма кадра: тач ≥44, кегль ≥12, контраст ≥4,5:1, кислота ≤5 %,
 //      прокрутки нет, свой JS маршрута ≤250 КБ gzip;
-//   6. перф (только PERF=1, аппаратный Chromium): зум 15↔17 и пан — p95 ≤33 мс,
+//   5. перф (только PERF=1, аппаратный Chromium): зум 15↔17 и пан — p95 ≤33 мс,
 //      fps ≥30; по умолчанию skipped;
-//   7. кадры: tone-soft, tone-hard, windows, desktop, off.
+//   6. кадры: tone-soft, tone-hard, windows, desktop, off.
 //
 // Цвет стены и тёмные пиксели окон меряются в 3D-спеке `v3d-facade.spec.ts`:
 // на плоском плане фасада нет, мерить там нечего (решение владельца 2026-12-02).
@@ -35,7 +33,6 @@ import { V2_SKIN } from "../app/v2/app/skin-v2";
 // «без неё». Это не «похоже на тон», а конкретное покрытие.
 const WEB_ROOT = process.cwd();
 const SHOTS_DIR = join(WEB_ROOT, "shots");
-const FIXTURE = join(WEB_ROOT, "e2e", "fixtures", "v1-style-baseline.json");
 const CENTER: [number, number] = [37.554, 55.756];
 const PITCH = 55;
 const BEARING = -25;
@@ -172,45 +169,6 @@ async function settle(page: Page): Promise<void> {
   await page.waitForTimeout(450);
   await page.evaluate(() => (window as unknown as MapWin).__map?.triggerRepaint());
   await page.waitForTimeout(250);
-}
-
-// --- Дамп стиля: та же нормализация, что при снятии фикстуры. --------------
-async function styleDump(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const map = (window as unknown as MapWin).__map;
-    if (!map) throw new Error("карты нет");
-    const norm = (value: unknown): unknown => {
-      if (Array.isArray(value)) return value.map(norm);
-      if (value && typeof value === "object") {
-        const out: Record<string, unknown> = {};
-        for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-          out[key] = norm((value as Record<string, unknown>)[key]);
-        }
-        return out;
-      }
-      return value;
-    };
-    return map
-      .getStyle()
-      .layers.map((layer) => JSON.stringify(norm(layer)))
-      .sort();
-  });
-}
-
-async function stableStyleDump(page: Page): Promise<string[]> {
-  let previous = "";
-  let stable = 0;
-  let last: string[] = [];
-  for (let i = 0; i < 60; i += 1) {
-    last = await styleDump(page);
-    const hash = last.join("|");
-    if (hash === previous) stable += 1;
-    else stable = 0;
-    previous = hash;
-    if (stable >= 3) return last;
-    await page.waitForTimeout(400);
-  }
-  throw new Error("стиль карты не стабилизировался за 60 замеров");
 }
 
 // --- Пиксели кадра ---------------------------------------------------------
@@ -518,47 +476,6 @@ async function facadeContract(page: Page) {
   }, FACADE_LAYER_ID);
 }
 
-// --- 1. v1 не сдвинулся ----------------------------------------------------
-test.describe("v1 не сдвинулся", () => {
-  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-
-  test("1. стиль / совпадает с фикстурой: 0 расхождений, buildings-facade нет", async ({
-    page,
-  }) => {
-    test.setTimeout(300_000);
-    mkdirSync(SHOTS_DIR, { recursive: true });
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
-
-    await page.goto("./?theme=dark");
-    await waitForMap(page);
-    const after = await stableStyleDump(page);
-    const before = JSON.parse(readFileSync(FIXTURE, "utf8")).layers as string[];
-    const beforeSet = new Set(before);
-    const afterSet = new Set(after);
-
-    const lost = before.filter((layer) => !afterSet.has(layer));
-    const added = after.filter((layer) => !beforeSet.has(layer));
-    const diffs = lost.length + added.length;
-    const facadeInV1 = await page.evaluate(
-      (layerId) =>
-        (window as unknown as MapWin).__map?.getStyle().layers.some(
-          (layer) => (layer as { id?: string }).id === layerId,
-        ) ?? false,
-      FACADE_LAYER_ID,
-    );
-    console.log(
-      `[facade] v1: слоёв до ${before.length}, после ${after.length}, ` +
-        `расхождений ${diffs}; buildings-facade в v1: ${facadeInV1 ? "есть" : "нет"}`,
-    );
-
-    expect(diffs, "расхождений стиля v1").toBe(0);
-    expect(after.length, "слоёв в стиле v1").toBe(before.length);
-    expect(facadeInV1, "слоя фасада в v1 нет").toBe(false);
-    expect(errors, "ошибки страницы v1").toEqual([]);
-  });
-});
-
 // --- 2. Слой-контракт ------------------------------------------------------
 test.describe("слой фасада", () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
@@ -567,7 +484,7 @@ test.describe("слой фасада", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await page.waitForFunction(
       () => {
@@ -637,7 +554,7 @@ test.describe("порог окон z16", () => {
 
   test("3. z15,9 — 0 фич фасада; z16,5 — слой есть", async ({ page }) => {
     test.setTimeout(300_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     await setView(page, 15.9);
@@ -670,7 +587,7 @@ test.describe("крыша без окон", () => {
 
   test("4. пиксель крыши ±6 к тону крыши, тёмных на крыше ≤1 %", async ({ page }) => {
     test.setTimeout(300_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await setView(page, 16.5);
     const frame = await measureFacade(page);
@@ -712,7 +629,7 @@ test.describe("перф", () => {
     });
     try {
       const page = await context.newPage();
-      await page.goto(new URL("v2/app/", baseURL).href);
+      await page.goto(new URL("v2/app/?scene=2d", baseURL).href);
       await waitForMap(page);
 
       const stats = await page.evaluate(async () => {
@@ -807,7 +724,7 @@ test.describe("норма кадра", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     const scroll = await page.evaluate(() => ({
@@ -881,7 +798,8 @@ test.describe("норма кадра", () => {
     console.log(`[facade] кислота: ${acid.toFixed(2)} %`);
 
     const distHtml = join(WEB_ROOT, "dist", "v2", "app", "index.html");
-    const baselineHtml = join(WEB_ROOT, "dist", "index.html");
+    // База — /v2/map/: корень `/` сам стал v2-app (DECISIONS 2026-12-04).
+    const baselineHtml = join(WEB_ROOT, "dist", "v2", "map", "index.html");
     if (existsSync(distHtml) && existsSync(baselineHtml)) {
       const html = readFileSync(distHtml, "utf8");
       const baseline = readFileSync(baselineHtml, "utf8");
@@ -923,13 +841,13 @@ test.describe("кадры", () => {
       await page.screenshot({ path: join(SHOTS_DIR, file) });
     };
 
-    await shot("v2/app/?tone=soft", 16.5, "v2-facade-tone-soft.png");
-    await shot("v2/app/?tone=hard", 16.5, "v2-facade-tone-hard.png");
-    await shot("v2/app/", 16.5, "v2-facade-windows.png");
-    await shot("v2/app/?windows=off", 16.5, "v2-facade-off.png");
+    await shot("v2/app/?scene=2d&tone=soft", 16.5, "v2-facade-tone-soft.png");
+    await shot("v2/app/?scene=2d&tone=hard", 16.5, "v2-facade-tone-hard.png");
+    await shot("v2/app/?scene=2d", 16.5, "v2-facade-windows.png");
+    await shot("v2/app/?scene=2d&windows=off", 16.5, "v2-facade-off.png");
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await shot("v2/app/", 16.5, "v2-facade-desktop.png");
+    await shot("v2/app/?scene=2d", 16.5, "v2-facade-desktop.png");
 
     for (const file of [
       "v2-facade-tone-soft.png",

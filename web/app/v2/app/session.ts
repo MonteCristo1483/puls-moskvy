@@ -183,7 +183,7 @@ export function writeBuildingParam(id: number | null): void {
 const DEEPLINK_NOT_FOUND =
   "Дом не найден. Возможно, ссылка устарела — выберите дом на карте или найдите по адресу.";
 const SCENE_OUT_OF_PLATE =
-  "Дом за пределами города в 3D-сцене. Откройте его на карте без ?scene=3d.";
+  "Дом за пределами города в 3D-сцене. Откройте его на карте с ?scene=2d.";
 const SCENE_LOAD_ERROR =
   "Не удалось загрузить здание. Проверьте соединение и повторите попытку.";
 
@@ -194,12 +194,12 @@ const SCENE_LOAD_ERROR =
 // при выключенном флаге не создаётся ни узел сцены, ни листенер, ни чанк —
 // MapLibre поднимается ровно как раньше.
 
-/** Режим сцены маршрута: `map` — MapLibre (дефолт), `3d` — Three.js. */
+/** Режим сцены маршрута: `3d` — Three.js (дефолт), `map` — MapLibre. */
 export type V2SceneMode = "map" | "3d";
 
-/** `?scene=3d` — сцена; пусто/чужое значение — прежний MapLibre. */
+/** `?scene=2d` — прежний MapLibre; пусто/чужое значение — 3D-сцена. */
 export function readSceneParam(search: string): V2SceneMode {
-  return new URLSearchParams(search).get("scene") === "3d" ? "3d" : "map";
+  return new URLSearchParams(search).get("scene") === "2d" ? "map" : "3d";
 }
 
 /** `?debug=1` — HUD сцены с fps/кадром (только для 3D-сцены). */

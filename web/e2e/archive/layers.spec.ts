@@ -1,5 +1,6 @@
+// АРХИВ: тесты страницы v1 на корне. Корень отдаёт v2 (03.12.2026). Не запускается, см. docs/DECISIONS.md.
 import { test, expect } from "@playwright/test";
-import { mockFreshMeta } from "./live-meta";
+import { mockFreshMeta } from "../live-meta";
 
 // Слои: чип «Маршруты» — обычный чекбокс в label. Клик по видимому тексту
 // переключает checked и обратно; остальные шесть чипов остаются на месте.

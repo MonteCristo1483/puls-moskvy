@@ -1,5 +1,6 @@
+// АРХИВ: тесты страницы v1 на корне. Корень отдаёт v2 (03.12.2026). Не запускается, см. docs/DECISIONS.md.
 import { test, expect } from "@playwright/test";
-import { setShadows, toggleShadows } from "./layer-chips";
+import { setShadows, toggleShadows } from "../layer-chips";
 
 // S3: слой «Тени и пыль» в панели слоёв. Тест не зависит от WebGL/данных:
 // плашка появляется сразу после включения чипа, а время берём из `?t=`.

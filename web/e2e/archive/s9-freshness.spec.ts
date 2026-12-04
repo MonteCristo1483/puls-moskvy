@@ -1,7 +1,8 @@
+// АРХИВ: тесты страницы v1 на корне. Корень отдаёт v2 (03.12.2026). Не запускается, см. docs/DECISIONS.md.
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { mockFreshMeta, mockMissingMeta, mockStaleMeta, mskClock } from "./live-meta";
+import { mockFreshMeta, mockMissingMeta, mockStaleMeta, mskClock } from "../live-meta";
 
 // S9: «нет данных — нет слоя». Свежесть фактов задаётся моком `live/meta.json`,
 // поэтому тест проверяет правило, а не календарь репозитория:

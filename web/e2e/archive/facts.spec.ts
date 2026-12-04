@@ -1,5 +1,6 @@
+// АРХИВ: тесты страницы v1 на корне. Корень отдаёт v2 (03.12.2026). Не запускается, см. docs/DECISIONS.md.
 import { test, expect, type Page } from "@playwright/test";
-import { mockFreshMeta, mskClock } from "./live-meta";
+import { mockFreshMeta, mskClock } from "../live-meta";
 
 // Бейдж городских фактов (S6). Файл `live/meta.json` в сборке может быть
 // любым (в CI его нет вовсе), поэтому оба состояния задаются моком сети:

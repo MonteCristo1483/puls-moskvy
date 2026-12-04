@@ -1,6 +1,7 @@
+// АРХИВ: тесты страницы v1 на корне. Корень отдаёт v2 (03.12.2026). Не запускается, см. docs/DECISIONS.md.
 import { mkdirSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
-import { mockFreshMeta } from "./live-meta";
+import { mockFreshMeta } from "../live-meta";
 
 // D1: на телефоне колонка чипов сворачивается в пилюлю «Слои · N», которая
 // раскрывает панель с тремя группами-аккордеонами. На десктопе колонка
