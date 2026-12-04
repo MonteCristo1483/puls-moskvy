@@ -383,7 +383,7 @@ test.describe("палитра v2 в движке", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     const painted = await page.evaluate(() => {
@@ -466,7 +466,7 @@ test.describe("пиксели кадра /v2/app", () => {
 
   test("3. земля, вода и зелень — ±6 к палитре v2", async ({ page }) => {
     test.setTimeout(300_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     const weatherOff = await hideWeather(page);
     console.log(`[v2] погода выключена для замера: ${weatherOff}`);
@@ -506,7 +506,7 @@ test.describe("пиксели кадра /v2/app", () => {
 
   test("4. крыши домов — ±6 к #F6F3EA и плоские (одна краска)", async ({ page }) => {
     test.setTimeout(300_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await hideWeather(page);
     await hideInkOverlays(page);
@@ -549,7 +549,7 @@ test.describe("подписи", () => {
 
   test("5. кегль ≥12 px и контраст к фону ≥4,5:1", async ({ page }) => {
     test.setTimeout(300_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await hideWeather(page);
 
@@ -643,10 +643,10 @@ test.describe("норма кадра", () => {
 
   test("6. кислота ≤5 %, тач ≥44, прокрутки нет", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/?t=19:00");
+    await page.goto("v2/app/?scene=2d&t=19:00");
     await waitForMap(page);
     // Живой режим опаснее для прокрутки: подпись часа у правого края шкалы.
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     const scroll = await page.evaluate(() => ({
@@ -757,7 +757,7 @@ test.describe("кадры", () => {
     test.setTimeout(300_000);
     mkdirSync(SHOTS_DIR, { recursive: true });
 
-    await page.goto("v2/app/?t=19:00");
+    await page.goto("v2/app/?scene=2d&t=19:00");
     await waitForMap(page);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: join(SHOTS_DIR, "v2-palette-default.png") });
@@ -777,7 +777,7 @@ test.describe("кадры", () => {
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(SHOTS_DIR, "v2-palette-search.png") });
 
-    await page.goto(`v2/app/?building=${BUILDING_ID}`);
+    await page.goto(`v2/app/?scene=2d&building=${BUILDING_ID}`);
     await expect(page.locator("#building-sheet")).toHaveAttribute(
       "data-sheet",
       "open",
@@ -787,7 +787,7 @@ test.describe("кадры", () => {
     await page.screenshot({ path: join(SHOTS_DIR, "v2-palette-card.png") });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`v2/app/?t=19:00&building=${BUILDING_ID}`);
+    await page.goto(`v2/app/?scene=2d&t=19:00&building=${BUILDING_ID}`);
     await waitForMap(page);
     await expect(page.locator("#building-sheet")).toHaveAttribute(
       "data-sheet",

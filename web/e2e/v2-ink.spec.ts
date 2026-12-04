@@ -219,7 +219,7 @@ test.describe("чернильные контуры", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     const paint = await page.evaluate(() => {
@@ -271,7 +271,7 @@ test.describe("чернильные контуры", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     // Базовый контур: заливка с контуром #2E2E30 с z12,5, без градиента/blur.
@@ -361,7 +361,7 @@ test.describe("чернильные контуры", () => {
 
   test("4. выше z17 — контуры есть и их ≤60", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     await setView(page, 17.5);
@@ -380,7 +380,7 @@ test.describe("стройки v2", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     const painted = await page.evaluate((layers: string[]) => {
@@ -420,7 +420,7 @@ test.describe("маршруты и изохроны v2", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     const hidden = await page.evaluate(() => {
@@ -499,7 +499,7 @@ test.describe("плашка POI v2", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await page.waitForFunction(
       () => {
@@ -568,7 +568,7 @@ test.describe("частицы v2", () => {
 
   test("8. canvas-атмосферы нет, чип «Погода и ветер» остаётся", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await page.waitForTimeout(2500); // погода приходит сетью; ждём, если бы canvas был
 
@@ -625,7 +625,7 @@ test.describe("перф", () => {
     });
     try {
       const page = await context.newPage();
-      await page.goto(new URL("v2/app/", baseURL).href);
+      await page.goto(new URL("v2/app/?scene=2d", baseURL).href);
       await waitForMap(page);
 
       const stats = await page.evaluate(async () => {
@@ -724,7 +724,7 @@ test.describe("норма кадра", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     const scroll = await page.evaluate(() => ({
@@ -838,7 +838,7 @@ test.describe("кадры", () => {
     test.setTimeout(300_000);
     mkdirSync(SHOTS_DIR, { recursive: true });
 
-    await page.goto("v2/app/?t=19:00");
+    await page.goto("v2/app/?scene=2d&t=19:00");
     await waitForMap(page);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: join(SHOTS_DIR, "v2-ink-default.png") });
@@ -857,7 +857,7 @@ test.describe("кадры", () => {
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(SHOTS_DIR, "v2-ink-search.png") });
 
-    await page.goto(`v2/app/?building=${BUILDING_ID}`);
+    await page.goto(`v2/app/?scene=2d&building=${BUILDING_ID}`);
     await expect(page.locator("#building-sheet")).toHaveAttribute("data-sheet", "open", {
       timeout: 90_000,
     });
@@ -865,14 +865,14 @@ test.describe("кадры", () => {
     await page.screenshot({ path: join(SHOTS_DIR, "v2-ink-card.png") });
 
     // Крупный план домов с контурами (z16,8) — тот же лист, без карточки.
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await setView(page, 16.8);
     await page.waitForTimeout(600);
     await page.screenshot({ path: join(SHOTS_DIR, "v2-ink-zoom16.png") });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`v2/app/?t=19:00&building=${BUILDING_ID}`);
+    await page.goto(`v2/app/?scene=2d&t=19:00&building=${BUILDING_ID}`);
     await waitForMap(page);
     await expect(page.locator("#building-sheet")).toHaveAttribute("data-sheet", "open", {
       timeout: 90_000,

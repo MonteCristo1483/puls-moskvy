@@ -149,7 +149,7 @@ test.describe("ракурс", () => {
 
   test("1. дефолтный ракурс /v2/app: FOV 18°, pitch 55°, zoom не тронут", async ({ page }) => {
     test.setTimeout(180_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     const applied = await page.evaluate(() => {
       const map = (window as unknown as MapWin).__map;
@@ -183,7 +183,7 @@ test.describe("ракурс", () => {
       });
     };
 
-    await page.goto("v2/app/?fov=22&pitch=50");
+    await page.goto("v2/app/?scene=2d&fov=22&pitch=50");
     const pair = await read();
     console.log(
       `[camera] ?fov=22&pitch=50 → fov ${pair.fov.toFixed(2)}°, pitch ${pair.pitch.toFixed(2)}°, ` +
@@ -196,7 +196,7 @@ test.describe("ракурс", () => {
     expect(pair.zoom).toBeCloseTo(15.35, 1);
 
     // За границами — зажим, а не «как получилось».
-    await page.goto("v2/app/?fov=90&pitch=99");
+    await page.goto("v2/app/?scene=2d&fov=90&pitch=99");
     const clamped = await read();
     console.log(
       `[camera] ?fov=90&pitch=99 → fov ${clamped.fov.toFixed(2)}°, pitch ${clamped.pitch.toFixed(2)}° ` +
@@ -208,7 +208,7 @@ test.describe("ракурс", () => {
     expect(clamped.pitch).toBeCloseTo(V2_CAMERA.maxPitch ?? 0, 1);
 
     // Не число — дефолт сайта.
-    await page.goto("v2/app/?fov=abc&pitch=");
+    await page.goto("v2/app/?scene=2d&fov=abc&pitch=");
     const fallback = await read();
     expect(fallback.fov).toBeCloseTo(V2_CAMERA.fov, 1);
     expect(fallback.pitch).toBeCloseTo(V2_CAMERA.pitch, 1);
@@ -222,7 +222,7 @@ test.describe("геометрия", () => {
 
   test("4. плоский оттиск: сжатия нет (1,00 ±0,01); охват кадра от FOV не зависит", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     await setView(page, { fov: V2_CAMERA.fov, pitch: V2_CAMERA.pitch });
@@ -259,7 +259,7 @@ test.describe("геометрия", () => {
 
   test("5. кадры ракурса: z16, Сокольники", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await page.addStyleTag({
       content: `
@@ -306,7 +306,7 @@ test.describe("перф", () => {
     });
     try {
       const page = await context.newPage();
-      await page.goto(new URL("v2/app/", baseURL).href);
+      await page.goto(new URL("v2/app/?scene=2d", baseURL).href);
       await waitForMap(page);
 
       const stats = await page.evaluate(async () => {

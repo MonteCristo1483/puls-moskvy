@@ -484,7 +484,7 @@ test.describe("слой фасада", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await page.waitForFunction(
       () => {
@@ -554,7 +554,7 @@ test.describe("порог окон z16", () => {
 
   test("3. z15,9 — 0 фич фасада; z16,5 — слой есть", async ({ page }) => {
     test.setTimeout(300_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     await setView(page, 15.9);
@@ -587,7 +587,7 @@ test.describe("крыша без окон", () => {
 
   test("4. пиксель крыши ±6 к тону крыши, тёмных на крыше ≤1 %", async ({ page }) => {
     test.setTimeout(300_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await setView(page, 16.5);
     const frame = await measureFacade(page);
@@ -629,7 +629,7 @@ test.describe("перф", () => {
     });
     try {
       const page = await context.newPage();
-      await page.goto(new URL("v2/app/", baseURL).href);
+      await page.goto(new URL("v2/app/?scene=2d", baseURL).href);
       await waitForMap(page);
 
       const stats = await page.evaluate(async () => {
@@ -724,7 +724,7 @@ test.describe("норма кадра", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     const scroll = await page.evaluate(() => ({
@@ -840,13 +840,13 @@ test.describe("кадры", () => {
       await page.screenshot({ path: join(SHOTS_DIR, file) });
     };
 
-    await shot("v2/app/?tone=soft", 16.5, "v2-facade-tone-soft.png");
-    await shot("v2/app/?tone=hard", 16.5, "v2-facade-tone-hard.png");
-    await shot("v2/app/", 16.5, "v2-facade-windows.png");
-    await shot("v2/app/?windows=off", 16.5, "v2-facade-off.png");
+    await shot("v2/app/?scene=2d&tone=soft", 16.5, "v2-facade-tone-soft.png");
+    await shot("v2/app/?scene=2d&tone=hard", 16.5, "v2-facade-tone-hard.png");
+    await shot("v2/app/?scene=2d", 16.5, "v2-facade-windows.png");
+    await shot("v2/app/?scene=2d&windows=off", 16.5, "v2-facade-off.png");
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await shot("v2/app/", 16.5, "v2-facade-desktop.png");
+    await shot("v2/app/?scene=2d", 16.5, "v2-facade-desktop.png");
 
     for (const file of [
       "v2-facade-tone-soft.png",

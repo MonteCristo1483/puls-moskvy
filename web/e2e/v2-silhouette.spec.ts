@@ -264,7 +264,7 @@ test.describe("силуэт на z16", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await setView(page, 16.5);
     await waitForSilhouettes(page, 1);
@@ -339,7 +339,7 @@ test.describe("силуэт на z16", () => {
 
   test("2. ниже z14,5: canvas пуст — 0 пикселей и 0 силуэтов", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     for (const zoom of [14.4, 14]) {
@@ -364,7 +364,7 @@ test.describe("силуэт на z16", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
 
     await setView(page, 15);
@@ -402,7 +402,7 @@ test.describe("силуэт на z16", () => {
 
   test("3. z17,5: силуэты есть и их ≤60", async ({ page }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await setView(page, 17.5);
     await waitForSilhouettes(page, 1);
@@ -423,7 +423,7 @@ test.describe("силуэт на z16", () => {
     page,
   }) => {
     test.setTimeout(240_000);
-    await page.goto("v2/app/");
+    await page.goto("v2/app/?scene=2d");
     await waitForMap(page);
     await setView(page, 16.5);
     await waitForSilhouettes(page, 1);
@@ -500,7 +500,7 @@ test.describe("кадры", () => {
     test.setTimeout(300_000);
     mkdirSync(SHOTS_DIR, { recursive: true });
 
-    await page.goto("v2/app/?t=19:00");
+    await page.goto("v2/app/?scene=2d&t=19:00");
     await waitForMap(page);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: join(SHOTS_DIR, "v2-silhouette-default.png") });
@@ -510,7 +510,7 @@ test.describe("кадры", () => {
     await page.screenshot({ path: join(SHOTS_DIR, "v2-silhouette-zoom16.png") });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("v2/app/?t=19:00");
+    await page.goto("v2/app/?scene=2d&t=19:00");
     await waitForMap(page);
     await setView(page, 16.5);
     await waitForSilhouettes(page, 1);
@@ -553,7 +553,7 @@ test.describe("перф", () => {
     });
     try {
       const page = await context.newPage();
-      await page.goto(new URL("v2/app/", baseURL).href);
+      await page.goto(new URL("v2/app/?scene=2d", baseURL).href);
       await waitForMap(page);
 
       const stats = await page.evaluate(async () => {
