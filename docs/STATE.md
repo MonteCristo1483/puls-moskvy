@@ -1,4 +1,4 @@
-# STATE — состояние на 03.12.2026 (`main` = `a152aa6`)
+# STATE — состояние на 04.12.2026 (`main` = `a152aa6`)
 
 Обновлять после каждого блока. Числа — снятые, а не «примерно».
 
@@ -9,9 +9,9 @@
 | Что | Значение |
 |---|---|
 | `origin/main` | **`a152aa6`** — PR #114 (гейт PR до базового минимума, полный e2e по кнопке); до него — #113 (палитра по канону), #112 (Live data на self-hosted Windows), #111 (данные live), #110 (ретраи MOSRU API), #109 (SHA-гейт канона в CI), #108 (слой работ и красные зоны в 3D), ранее #95 (деревья), #94 (клип по контуру + эксклавы), #93 (плита по контуру), #89 (этажность `levels`/`hsrc`) |
-| `/v2/app/?scene=3d` | сцена Three.js в проде; **дефолт по-прежнему MapLibre**, 3D — за флагом |
+| `/v2/app/?scene=3d` | сцена Three.js в проде; **3D — дефолт**, `?scene=2d` даёт 2D-кадр (MapLibre) |
 | Приёмка 3D на телефоне | **пройдена владельцем**: 80–90 fps (чаще 90), кадр 11,1 мс, p95 11,1 мс |
-| Корень сайта | `https://montecristo1483.github.io/puls-moskvy/` — **v2 (3D по умолчанию)**, 200; главная индексируется |
+| Корень сайта | `https://montecristo1483.github.io/puls-moskvy/` — **v2 (3D по умолчанию)**, 200; `?scene=2d` — 2D; главная индексируется (**без `noindex`**) |
 | v1-тесты корня | **18 спек в архиве** — `web/e2e/archive/`, исключены из прогона через `testIgnore` в `playwright.config.ts`; файлы не удалены |
 | `/v2/` | плита стиля (утверждена владельцем), 200 |
 | `/v2/map/` | прототип карты, 200 |
@@ -109,7 +109,8 @@
 ## 4. Тесты
 
 - v1: **132** (историческая база, все зелёные в `main`).
-- **Полный набор на 04.12.2026: 22 спеки / 139 тестов** (`npx playwright test --list`; `npm run e2e`, 4173). 18 v1-спек корня — в `web/e2e/archive/`, из прогона исключены (`testIgnore: ["**/archive/**"]`), строк с `archive` в `--list` нет. Skip — только перф-проверки без `PERF=1` и fps прототипа на software-GL.
+- **Полный набор на 04.12.2026: 22 активные спеки / 132 теста** (`npx playwright test --list`; `npm run e2e`, 4173). 18 v1-спек корня (~103 теста) — в `web/e2e/archive/`, из прогона исключены (`testIgnore: ["**/archive/**"]`), строк с `archive` в `--list` нет. Skip — только перф-проверки без `PERF=1` и fps прототипа на software-GL.
+- **Последний полный прогон 04.12.2026:** **123 passed / 8 skipped (PERF) / 1 failed** — тест 6 `v2-app`, исправлен (`198a867`); **29,4 мин**. Самые долгие 5 тестов — **60–126 с** (3D в headless без GPU, софтверный рендер).
 - **Гейт PR:** 3 спеки / 17 тестов / **108–113 с** (`v2-app`, `v2-scene-toggle`, `v2-telemetry-panel`); полный e2e — вручную через `e2e-full.yml`.
 - v2 (в `main`): `v2-style-plate` (плита P0), `v2-map-prototype`, `v2-app` (9), `v2-palette` (15), `v2-ink` (12, 1 skip), `v2-sheet` (8), `v2-camera` (6: 5 + перф), `v2-scene-toggle` (4), `v2-telemetry-panel` (4), `v2-islands` (3), `v2-panel-tone` (1), `v2-now-button` (5), `v2-weather` (5), `v2-scene3d*` (по 3D-блокам).
 - 3D-спеки: `v2-scene3d` (6, не менялись), `v2-scene3d-links` (3: поиск полётом, deep link + «не найден», признак жилья), `v2-scene3d-time` (5: дефолт Δ0, ночь/день, ночные окна, перетаскивание шкалы, перф), `v2-scene3d-works` (6 + 1 перф).
@@ -127,6 +128,8 @@
 - Блок 02.12 (`fix/pipeline`, конвейер): новый скрипт **`npm run e2e:smoke`** — 8 спек хрома и каркаса (`v2-app`, `v2-telemetry-panel`, `v2-scene-toggle`, `v2-now-button`, `v2-islands`, `v2-panel-tone`, `v2-weather`, `v2-ink`); прогон **41 passed + 2 skipped, 0 failed, 3,7 мин** (Windows, с данными; skip — перф под `PERF=1`). `run-e2e.mjs` уже пробрасывал аргументы в Playwright — правок не потребовал. В CI job `web-build` добавлены кэш браузера и `e2e:smoke`; **данные города обязательны**: без `web/public/data` тот же список за 30+ мин отдал 10 красных из 10 (таймауты 1,5–5 мин на тест), поэтому в job добавлены кэш `web/public/data` и однократное скачивание `data.zip` из Release `data`. `tsc` и `build` чисты.
 
 - Блок 02.12 (`feat/v3d-works-layers`, работы + красные зоны в 3D): `npm run e2e:smoke` — **47 passed + 3 skipped, 0 failed, 6,4 мин** (было 41 + 2 за 3,5 мин: в гейт добавлена `v2-scene3d-works.spec.ts`); сама спека — **6 passed + 1 skipped** (перф под `PERF=1`) за **1,7 мин** headless; `v2-scene3d.spec.ts` — **6 passed**. Существующие спеки не менялись.
+
+- Блок 04.12 (`feat/root-v2-3d-default`, корень = v2): `/` отдаёт v2, **3D по умолчанию**, `?scene=2d` — 2D, `noindex` с главной снят; POI-плашки включены по умолчанию (`?plates=0` выключает). 18 v1-спек корня — в `web/e2e/archive/` (~103 теста исключены), 7 тестов «v1 не сдвинулся» удалены. `npx playwright test --list` — **22 активные спеки / 132 теста**. Последний полный прогон — **123 passed / 8 skipped (PERF) / 1 failed** (тест 6 `v2-app`, исправлен `198a867`), **29,4 мин**; 5 самых долгих тестов **60–126 с** (3D в headless без GPU). `tsc` 0, `build` ok.
 
 ## 5. Дефекты и долги (честно)
 
@@ -162,7 +165,7 @@
 - **Node 24**, `cd web && npm ci` (~46 с). `npm run dev` — разработка, `npm run build` — экспорт в `web/dist`.
 - **Данные города обязательны:** `web/public/data/` — untracked, **634 МБ** (districts 479, routes 68,6, isochrones 30,9, PMTiles 53,7). Без них карта пустая, e2e красный «не по коду». Скачать: `curl.exe -L -o data.zip "https://github.com/MonteCristo1483/karta-okruzheniya/releases/download/data/data.zip"` → `Expand-Archive data.zip -DestinationPath web/public/data -Force`.
 - **Превью для владельца:** `cd web; node scripts/serve-test.mjs "<абсолютный путь к web>" 8809` → `http://100.66.193.24:8809/shots/<файл>` (телефон по Tailscale). Слэш в конце пути обязателен.
-- e2e — только `npm run e2e` (сам поднимает сервер на 4173). Перф — `PERF=1`. Полный прогон ~**25 мин** (40 спек / 235 тестов); быстрый гейт — `npm run e2e:smoke` (3 спеки, ~2 мин).
+- e2e — только `npm run e2e` (сам поднимает сервер на 4173). Перф — `PERF=1`. Полный прогон ~**29 мин** (22 активные спеки / 132 теста); быстрый гейт — `npm run e2e:smoke` (3 спеки, ~2 мин).
 
 ## 7. Что уже не обсуждается (решения владельца)
 
