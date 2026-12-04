@@ -802,7 +802,10 @@ test.describe("норма кадра", () => {
 
     // Свой JS маршрута — по собранному dist (как v2-app).
     const distHtml = join(WEB_ROOT, "dist", "v2", "app", "index.html");
-    const baselineHtml = join(WEB_ROOT, "dist", "index.html");
+    // База — /v2/map/ (делит фреймворк и MapLibre, но не чанки приложения):
+    // корень `/` сам стал v2-app, и разница routeOnly вырождалась в 0
+    // (DECISIONS 2026-12-04, `v2-app` тест 8).
+    const baselineHtml = join(WEB_ROOT, "dist", "v2", "map", "index.html");
     if (existsSync(distHtml) && existsSync(baselineHtml)) {
       const html = readFileSync(distHtml, "utf8");
       const baseline = readFileSync(baselineHtml, "utf8");
@@ -887,7 +890,6 @@ test.describe("кадры", () => {
       "v2-ink-card.png",
       "v2-ink-zoom16.png",
       "v2-ink-desktop.png",
-      "v1-after.png",
     ]) {
       const path = join(SHOTS_DIR, file);
       expect(statSync(path).size, `${file} не пустой`).toBeGreaterThan(20_000);

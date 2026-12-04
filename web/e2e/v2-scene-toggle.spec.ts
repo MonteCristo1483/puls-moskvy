@@ -10,8 +10,8 @@ import { test, expect, type Page } from "@playwright/test";
 //     поиск, острова не перекрываются;
 //   · контраст подписи: активная на ink-заливке и неактивная на бумаге
 //     ≥ 4.5:1 — по фактическим computed-цветам страницы, не по константам;
-//   · поведение: 2D по умолчанию, клик 3D → `?scene=3d` (перезагрузка),
-//     клик 2D → `?scene=2d`;
+//   · поведение: 3D по умолчанию, клик 2D → `?scene=2d` (перезагрузка),
+//     клик 3D → `?scene=3d`;
 //   · горизонтальной прокрутки нет.
 //
 // CSS: web/app/v2/app/app.css, секция «4a. Переключатель 2D / 3D — компактный».
@@ -186,8 +186,11 @@ test.describe("v2 · переключатель 2D/3D", () => {
       };
 
       const track = document.querySelector<HTMLElement>("[data-v2-scene-toggle]");
-      const active = document.querySelector<HTMLElement>('[data-v2-scene="2d"]');
-      const idle = document.querySelector<HTMLElement>('[data-v2-scene="3d"]');
+      // Подписи берём по фактическому состоянию: дефолт — 3D, поэтому
+      // фиксированный `[data-v2-scene="2d"]` был бы неактивной кнопкой, а её
+      // `::before` (заливка только у нажатой) читалась бы как прозрачный фон.
+      const active = document.querySelector<HTMLElement>('[data-v2-scene][aria-pressed="true"]');
+      const idle = document.querySelector<HTMLElement>('[data-v2-scene][aria-pressed="false"]');
       if (!track || !active || !idle) return null;
 
       const fill = getComputedStyle(active, "::before").backgroundColor;
@@ -214,42 +217,24 @@ test.describe("v2 · переключатель 2D/3D", () => {
     expect(measured.idle.ratio, "неактивная подпись на бумаге ≥ 4.5").toBeGreaterThanOrEqual(4.5);
   });
 
-  test("3. поведение: 2D по умолчанию → клик 3D (?scene=3d) → клик 2D (?scene=2d)", async ({
+  test("3. поведение: 3D по умолчанию → клик 2D (?scene=2d) → клик 3D (?scene=3d)", async ({
     page,
   }) => {
     test.setTimeout(180_000);
     await openApp(page);
 
-    // По умолчанию активна 2D.
-    await expect(page.locator('[data-v2-scene="2d"]'), "2D активна по умолчанию").toHaveAttribute(
+    // По умолчанию активна 3D.
+    await expect(page.locator('[data-v2-scene="3d"]'), "3D активна по умолчанию").toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await expect(page.locator('[data-v2-scene="3d"]'), "3D неактивна по умолчанию").toHaveAttribute(
+    await expect(page.locator('[data-v2-scene="2d"]'), "2D неактивна по умолчанию").toHaveAttribute(
       "aria-pressed",
       "false",
     );
     expect(new URL(page.url()).searchParams.get("scene"), "scene в адресе пуст").toBeNull();
 
-    // 3D: переключение — перезагрузка страницы с новым параметром.
-    await Promise.all([
-      page.waitForURL(/[?&]scene=3d\b/),
-      page.locator('[data-v2-scene="3d"]').click(),
-    ]);
-    await expect(page.locator("[data-v2-brand-plate]")).toBeVisible();
-    await openPanel(page);
-    await expect(page.locator('[data-v2-scene="3d"]'), "после перезагрузки активна 3D").toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(page.locator('[data-v2-scene="2d"]'), "после перезагрузки 2D неактивна").toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    expect(new URL(page.url()).searchParams.get("scene"), "scene = 3d").toBe("3d");
-    expect(new URL(page.url()).searchParams.get("t"), "t сохранился").toBe("19:00");
-
-    // 2D: обратно.
+    // 2D: переключение — перезагрузка страницы с новым параметром.
     await Promise.all([
       page.waitForURL(/[?&]scene=2d\b/),
       page.locator('[data-v2-scene="2d"]').click(),
@@ -265,6 +250,24 @@ test.describe("v2 · переключатель 2D/3D", () => {
       "false",
     );
     expect(new URL(page.url()).searchParams.get("scene"), "scene = 2d").toBe("2d");
+    expect(new URL(page.url()).searchParams.get("t"), "t сохранился").toBe("19:00");
+
+    // 3D: обратно.
+    await Promise.all([
+      page.waitForURL(/[?&]scene=3d\b/),
+      page.locator('[data-v2-scene="3d"]').click(),
+    ]);
+    await expect(page.locator("[data-v2-brand-plate]")).toBeVisible();
+    await openPanel(page);
+    await expect(page.locator('[data-v2-scene="3d"]'), "после перезагрузки активна 3D").toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator('[data-v2-scene="2d"]'), "после перезагрузки 2D неактивна").toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(new URL(page.url()).searchParams.get("scene"), "scene = 3d").toBe("3d");
   });
 
   test("4. без горизонтальной прокрутки", async ({ page }) => {

@@ -798,7 +798,8 @@ test.describe("норма кадра", () => {
     console.log(`[facade] кислота: ${acid.toFixed(2)} %`);
 
     const distHtml = join(WEB_ROOT, "dist", "v2", "app", "index.html");
-    const baselineHtml = join(WEB_ROOT, "dist", "index.html");
+    // База — /v2/map/: корень `/` сам стал v2-app (DECISIONS 2026-12-04).
+    const baselineHtml = join(WEB_ROOT, "dist", "v2", "map", "index.html");
     if (existsSync(distHtml) && existsSync(baselineHtml)) {
       const html = readFileSync(distHtml, "utf8");
       const baseline = readFileSync(baselineHtml, "utf8");
