@@ -10,7 +10,7 @@ import { join } from "node:path";
 //   · `?debug=1` показывает HUD с fps и кадром (мс/p95);
 //   · тап по дому открывает `#building-sheet` (`data-sheet="open"`) с адресом
 //     из тайла; тап ищется публичным `pick(clientX, clientY)`, клик — настоящий;
-//   · без флага сцены нет (0 узлов), а `window.__map` — есть (MapLibre как был);
+//   · без флага — сцена 3D включена, а явный `?scene=2d` возвращает `window.__map`;
 //   · драг и pinch работают внутри продукта, ищут дом и не ломают док/шкалу;
 //   · кадры 390×844 DPR2 и 1280×720 DPR1 в `web/shots/p36g/` (без HUD).
 //
@@ -266,11 +266,34 @@ test.describe("v2 · 3D-сцена в продукте (?scene=3d)", () => {
     expect(errors, "ошибки в консоли страницы").toEqual([]);
   });
 
-  test("3. без флага: сцены нет (0 узлов), MapLibre как был", async ({ page }) => {
+  test("3. без флага — сцена 3D, а ?scene=2d возвращает MapLibre", async ({ page }) => {
     test.setTimeout(420_000);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("v2/app/");
 
+    // (а) Без параметра 3D — дефолт: есть сцена и её канвас, MapLibre не создан.
+    await page.goto("v2/app/");
+    await waitForScene(page);
+
+    const sceneState = await page.evaluate(() => ({
+      sceneCanvas: document.querySelectorAll("[data-v3d-canvas]").length,
+      global: Boolean((window as unknown as SceneWin).__v2Scene3d),
+      probeGlobal: Boolean((window as unknown as SceneWin).__probe3dCity),
+      map: Boolean((window as unknown as SceneWin).__map),
+      engineClass: document.querySelectorAll(".maplibregl-map").length,
+    }));
+    console.log(
+      `[scene3d] без флага: сцена ${sceneState.sceneCanvas}, ` +
+        `__v2Scene3d=${sceneState.global}, __map=${sceneState.map}, ` +
+        `.maplibregl-map=${sceneState.engineClass}`,
+    );
+    expect(sceneState.sceneCanvas, "канвас сцены без флага").toBeGreaterThanOrEqual(1);
+    expect(sceneState.global, "глобал сцены без флага").toBe(true);
+    expect(sceneState.probeGlobal, "проба не должна грузиться в продукт").toBe(false);
+    expect(sceneState.map, "MapLibre в 3D не создаётся").toBe(false);
+    expect(sceneState.engineClass, "класс движка в 3D").toBe(0);
+
+    // (б) Явный ?scene=2d — старый мир: сцены нет, MapLibre как был.
+    await page.goto("v2/app/?scene=2d");
     await page.waitForFunction(
       () => {
         const map = (window as unknown as SceneWin).__map as
@@ -281,7 +304,7 @@ test.describe("v2 · 3D-сцена в продукте (?scene=3d)", () => {
       { timeout: 90_000 },
     );
 
-    const state = await page.evaluate(() => ({
+    const mapState = await page.evaluate(() => ({
       sceneCanvas: document.querySelectorAll("[data-v3d-canvas]").length,
       sceneHud: document.querySelectorAll("[data-v3d-hud]").length,
       global: Boolean((window as unknown as SceneWin).__v2Scene3d),
@@ -292,20 +315,20 @@ test.describe("v2 · 3D-сцена в продукте (?scene=3d)", () => {
       canvases: document.querySelectorAll(".v2app-canvas canvas").length,
     }));
     console.log(
-      `[scene3d] без флага: сцена ${state.sceneCanvas}/${state.sceneHud}, ` +
-        `__v2Scene3d=${state.global}, __map=${state.map}, canvases=${state.canvases}, ` +
-        `maplibre-canvas=${state.maplibreCanvas}`,
+      `[scene3d] ?scene=2d: сцена ${mapState.sceneCanvas}/${mapState.sceneHud}, ` +
+        `__v2Scene3d=${mapState.global}, __map=${mapState.map}, canvases=${mapState.canvases}, ` +
+        `maplibre-canvas=${mapState.maplibreCanvas}`,
     );
-    expect(state.sceneCanvas, "узлы сцены без флага").toBe(0);
-    expect(state.sceneHud, "HUD сцены без флага").toBe(0);
-    expect(state.global, "глобал сцены без флага").toBe(false);
-    expect(state.probeGlobal, "проба не должна грузиться в продукт").toBe(false);
-    expect(state.map, "MapLibre без флага").toBe(true);
-    expect(state.engineClass, "класс движка без флага").toBe(1);
+    expect(mapState.sceneCanvas, "узлы сцены в 2D").toBe(0);
+    expect(mapState.sceneHud, "HUD сцены в 2D").toBe(0);
+    expect(mapState.global, "глобал сцены в 2D").toBe(false);
+    expect(mapState.probeGlobal, "проба не должна грузиться в продукт").toBe(false);
+    expect(mapState.map, "MapLibre в 2D").toBe(true);
+    expect(mapState.engineClass, "класс движка в 2D").toBe(1);
     // MapLibre держит в контейнере свои канвасы (основной и служебный), но ни
     // один из них не помечен как канвас сцены — это и есть «сцены нет».
-    expect(state.canvases, "канвасы MapLibre").toBeGreaterThanOrEqual(1);
-    expect(state.maplibreCanvas, "канвас движка").toBeGreaterThanOrEqual(1);
+    expect(mapState.canvases, "канвасы MapLibre").toBeGreaterThanOrEqual(1);
+    expect(mapState.maplibreCanvas, "канвас движка").toBeGreaterThanOrEqual(1);
   });
 
   test("4. драг и pinch работают в продукте, док и шкала не ломаются", async ({ page }) => {
