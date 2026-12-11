@@ -16,7 +16,7 @@
   "dependencies": {
     "@mapbox/vector-tile": "^3.0.0",
     "maplibre-gl": "6.17.0",
-    "next": "16.4.6",
+    "next": "16.5.1",
     "pbf": "^5.2.1",
     "pmtiles": "4.5.0",
     "polygon-clipping": "0.15.7",
